@@ -1,0 +1,10 @@
+weights/
+checkpoints/
+hyperflare-recipes/
+hyperflare-inference/
+.venv/
+__pycache__/
+*.pyc
+receipt.json
+receipt.png
+.DS_Store

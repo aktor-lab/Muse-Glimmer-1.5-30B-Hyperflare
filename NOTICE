@@ -1,0 +1,41 @@
+Muse-Glimmer-1.5-30B Hyperflare EXL3 Recipe
+
+Equal Collaborators:
+- Lasse (@lasse_ai)
+- Niklas Lenz (@niklaslenz_ai)
+Organization: Aktor Lab (https://github.com/aktor-lab · https://aktorlab.com)
+
+This repository's recipes, configurations, scripts, documentation, and verification
+receipts are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-Party Models, Engines, Tooling & Fonts:
+
+1. Meta Superintelligence Labs — Muse-Glimmer-1.5-30B
+   - Repository: https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B
+   - License: Apache License, Version 2.0
+   - Derivative EXL3 checkpoints (`aktor-lab/Muse-Glimmer-1.5-30B-EXL3-*`) quantize
+     the 52 text decoder layers and lm_head using ExLlamaV3 (`mul1` trellis) while
+     preserving all 809 BF16 ViT-G/14 vision tensors byte-identically (`-vb 16`) and
+     keeping embed_tokens and all 209 text RMSNorm weights unquantized.
+
+2. Meta Superintelligence Labs & Inco AI — DFlash-2 Drafter (`Muse-Glimmer-1.5-30B-assistant`)
+   - Repository: https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-assistant
+   - Architecture: DFlash-2 (Inco AI speculative block-diffusion drafting)
+   - License: Apache License, Version 2.0
+
+3. NVIDIA Hyperflare (`NVIDIA/hyperflare-inference`) & `b12x` (`local-inference-lab/flashinfer`)
+   - Repositories:
+     - https://github.com/NVIDIA/hyperflare-inference
+     - https://github.com/aktor-lab/hyperflare-recipes (branch `muse-glimmer-1.5-exl3`)
+     - https://github.com/local-inference-lab/flashinfer
+   - License: Apache License, Version 2.0 (see respective upstream LICENSE and NOTICE files).
+
+4. ExLlamaV3 (`turboderp-org/exllamav3`)
+   - Used (`v1.7.4`) to produce the EXL3 (`mul1`) quantized checkpoints.
+   - License: MIT License (see upstream repository).
+
+5. Vendored Fonts (`assets/fonts/`)
+   - Space Grotesk (`SpaceGrotesk-{Bold,Medium,Regular}.ttf`): Copyright 2020 The Space Grotesk
+     Project Authors, licensed under SIL Open Font License, Version 1.1 (`assets/fonts/SpaceGrotesk-OFL.txt`).
+   - JetBrains Mono (`JetBrainsMono[wght].ttf`): Copyright 2020 The JetBrains Mono Project Authors,
+     licensed under SIL Open Font License, Version 1.1 (`assets/fonts/JetBrainsMono-OFL.txt`).

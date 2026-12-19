@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Automated CPU-only dry-run test suite for ./install.sh.
+# Equal collaborators: Lasse (@lasse_ai) & Niklas Lenz (@niklaslenz_ai).
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+INSTALL_SH="${REPO_ROOT}/install.sh"
+
+PASS_COUNT=0
+FAIL_COUNT=0
+
+pass() {
+  PASS_COUNT=$((PASS_COUNT + 1))
+  printf '  [PASS] %s\n' "$1"
+}
+
+fail() {
+  FAIL_COUNT=$((FAIL_COUNT + 1))
+  printf '  [FAIL] %s\n' "$1" >&2
+}
+
+assert_contains() {
+  local label="$1"
+  local haystack="$2"
+  local needle="$3"
+  if [[ "$haystack" == *"$needle"* ]]; then
+    pass "$label"
+  else
+    fail "${label} (missing: '${needle}')"
+  fi
+}
+
+assert_not_contains() {
+  local label="$1"
+  local haystack="$2"
+  local needle="$3"
+  if [[ "$haystack" != *"$needle"* ]]; then
+    pass "$label"
+  else
+    fail "${label} (unexpectedly found: '${needle}')"
+  fi
+}
+
+assert_cmd_lines_clean() {
+  local label="$1"
+  local output="$2"
+  local export_line
+  local run_line
+  export_line="$(printf '%s\n' "$output" | grep -E 'Export core' || true)"
+  run_line="$(printf '%s\n' "$output" | grep -E 'Serve core' || true)"
+
+  assert_not_contains "${label}: export has no --no-vision" "$export_line" "--no-vision"
+  assert_not_contains "${label}: flare run has no --no-vision" "$run_line" "--no-vision"
+  assert_contains "${label}: flare run targets <EXPORTED_CORE_DIR>" "$run_line" "<EXPORTED_CORE_DIR>"
+  assert_not_contains "${label}: flare run does not target weights dir" "$run_line" "/weights/"
+}
+
+run_dry() {
+  local mock_gpu="$1"
+  local mock_arch="$2"
+  shift 2
+  CUDA_VISIBLE_DEVICES="" \
+    MUSE_INSTALL_MOCK_GPU="$mock_gpu" \
+    MUSE_INSTALL_MOCK_ARCH="$mock_arch" \
+    bash "$INSTALL_SH" --dry-run "$@" 2>&1
+}
+
+printf '== 1. Syntax & static checks ==\n'
+if bash -n "$INSTALL_SH"; then
+  pass "bash -n install.sh"
+else
+  fail "bash -n install.sh"
+fi
+
+if [[ -x "$INSTALL_SH" ]]; then
+  pass "install.sh is executable"
+else
+  fail "install.sh is executable"
+fi
+
+if command -v shellcheck >/dev/null 2>&1; then
+  if shellcheck "$INSTALL_SH"; then
+    pass "shellcheck install.sh"
+  else
+    fail "shellcheck install.sh"
+  fi
+else
+  printf '  [SKIP] shellcheck not installed\n'
+fi
+
+if bash "$INSTALL_SH" --help >/dev/null; then
+  pass "install.sh --help exits 0"
+else
+  fail "install.sh --help exits 0"
+fi
+
+printf '\n== 2. Profile: RTX PRO 6000 (97887 MiB, sm_120, x86_64) ==\n'
+OUT="$(run_dry "NVIDIA RTX PRO 6000 Blackwell Workstation Edition,97887,12.0" "x86_64")"
+assert_contains "PRO 6000 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
+assert_contains "PRO 6000 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
+assert_contains "PRO 6000 context 1048576" "$OUT" "--context 1048576"
+assert_contains "PRO 6000 max-concurrency 16" "$OUT" "--max-concurrency 16"
+assert_contains "PRO 6000 speculative-graph-budget 16" "$OUT" "--speculative-graph-budget 16"
+assert_contains "PRO 6000 no-mtp-adaptive-verification" "$OUT" "--no-mtp-adaptive-verification"
+assert_not_contains "PRO 6000 nvfp4 omits --online-mxfp8" "$OUT" "--online-mxfp8"
+assert_cmd_lines_clean "PRO 6000" "$OUT"
+
+printf '\n== 3. Profile: RTX 5090 (32607 MiB, sm_120, x86_64) ==\n'
+OUT="$(run_dry "NVIDIA GeForce RTX 5090,32607,12.0" "x86_64")"
+assert_contains "RTX 5090 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
+assert_contains "RTX 5090 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
+assert_contains "RTX 5090 context 262144" "$OUT" "--context 262144"
+assert_contains "RTX 5090 max-concurrency 8" "$OUT" "--max-concurrency 8"
+assert_contains "RTX 5090 mxfp8 tip" "$OUT" "--drafter mxfp8"
+assert_contains "RTX 5090 1M context tip" "$OUT" "--context 1048576"
+assert_not_contains "RTX 5090 nvfp4 omits --online-mxfp8" "$OUT" "--online-mxfp8"
+assert_cmd_lines_clean "RTX 5090" "$OUT"
+
+printf '\n== 4. Profile: RTX PRO 4500 (32607 MiB, sm_120, x86_64) ==\n'
+OUT="$(run_dry "NVIDIA RTX PRO 4500 Blackwell,32607,12.0" "x86_64")"
+assert_contains "PRO 4500 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
+assert_contains "PRO 4500 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
+assert_contains "PRO 4500 context 262144" "$OUT" "--context 262144"
+assert_contains "PRO 4500 max-concurrency 8" "$OUT" "--max-concurrency 8"
+assert_not_contains "PRO 4500 no 5090 mxfp8 tip" "$OUT" "RTX 5090"
+assert_cmd_lines_clean "PRO 4500" "$OUT"
+
+printf '\n== 5. Profile: 24 GB Blackwell (24576 MiB, sm_120, x86_64) ==\n'
+OUT="$(run_dry "NVIDIA GeForce RTX 5080 Ti,24576,12.0" "x86_64")"
+assert_contains "24 GB rung 3.5" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-3.5bpw"
+assert_contains "24 GB drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
+assert_contains "24 GB context 262144" "$OUT" "--context 262144"
+assert_contains "24 GB max-concurrency 4" "$OUT" "--max-concurrency 4"
+assert_contains "24 GB speculative-graph-budget 10" "$OUT" "--speculative-graph-budget 10"
+assert_cmd_lines_clean "24 GB" "$OUT"
+
+printf '\n== 6. Profile: 16 GB Blackwell (16311 MiB, sm_120, x86_64) ==\n'
+OUT="$(run_dry "NVIDIA GeForce RTX 5060 Ti,16311,12.0" "x86_64")"
+assert_contains "16 GB rung 3.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-3.0bpw"
+assert_contains "16 GB drafter off (--no-mtp)" "$OUT" "--no-mtp"
+assert_contains "16 GB context 131072" "$OUT" "--context 131072"
+assert_contains "16 GB max-concurrency 4" "$OUT" "--max-concurrency 4"
+assert_contains "16 GB kv-cache-limit 32768" "$OUT" "--kv-cache-limit 32768"
+assert_not_contains "16 GB no assistant download" "$OUT" "Download drafter"
+assert_cmd_lines_clean "16 GB" "$OUT"
+
+printf '\n== 7. Profile: DGX Spark GB10 (124610 MiB, sm_121, aarch64) ==\n'
+OUT="$(run_dry "NVIDIA GB10,124610,12.1" "aarch64")"
+assert_contains "GB10 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
+assert_contains "GB10 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
+assert_contains "GB10 context 262144" "$OUT" "--context 262144"
+assert_contains "GB10 max-concurrency 8" "$OUT" "--max-concurrency 8"
+assert_contains "GB10 memory-limit 96G tip" "$OUT" "--memory-limit 96G"
+assert_contains "GB10 kv-cache-limit memory tip" "$OUT" "--kv-cache-limit memory"
+assert_cmd_lines_clean "GB10" "$OUT"
+
+printf '\n== 8. Pre-Blackwell rejection (RTX 4090, sm_89) ==\n'
+if OUT="$(run_dry "NVIDIA GeForce RTX 4090,24564,8.9" "x86_64")"; then
+  fail "RTX 4090 must exit non-zero"
+else
+  pass "RTX 4090 exited non-zero"
+  assert_contains "RTX 4090 error mentions Blackwell" "$OUT" "Blackwell"
+fi
+
+printf '\n== 9. Insufficient VRAM rejection (< 14500 MiB) ==\n'
+if OUT="$(run_dry "NVIDIA GeForce RTX 5050,8192,12.0" "x86_64")"; then
+  fail "8 GB GPU must exit non-zero"
+else
+  pass "8 GB GPU exited non-zero"
+  assert_contains "8 GB error mentions Insufficient VRAM" "$OUT" "Insufficient VRAM"
+fi
+
+printf '\n== 10. Override flags (--rung 5.0 --drafter mxfp8 --context 1048576 ...) ==\n'
+FAKE_WORKDIR="${REPO_ROOT}/.tmp-dry-run-nonexistent-$$"
+OUT="$(run_dry "NVIDIA GeForce RTX 5090,32607,12.0" "x86_64" \
+  --rung 5.0 \
+  --drafter mxfp8 \
+  --context 1048576 \
+  --kv-cache-limit memory \
+  --memory-limit 96G \
+  --prefix-cache-memory 16G \
+  --dir "$FAKE_WORKDIR")"
+assert_contains "override rung 5.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-5.0bpw"
+assert_contains "override drafter BF16 repo" "$OUT" "Muse-Glimmer-1.5-30B-assistant"
+assert_contains "override --online-mxfp8" "$OUT" "--online-mxfp8"
+assert_contains "override --context 1048576" "$OUT" "--context 1048576"
+assert_contains "override --kv-cache-limit memory" "$OUT" "--kv-cache-limit memory"
+assert_contains "override --memory-limit 96G" "$OUT" "--memory-limit 96G"
+assert_contains "override --prefix-cache-memory 16G" "$OUT" "--prefix-cache-memory 16G"
+assert_cmd_lines_clean "override" "$OUT"
+
+if [[ ! -e "$FAKE_WORKDIR" ]]; then
+  pass "--dry-run did not create workdir"
+else
+  fail "--dry-run unexpectedly created ${FAKE_WORKDIR}"
+fi
+
+printf '\n========================================\n'
+printf 'Results: %d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
+printf '========================================\n'
+if [[ "$FAIL_COUNT" -gt 0 ]]; then
+  exit 1
+fi

@@ -3,6 +3,7 @@
 These steps are for an agent (or a person) who wants to set up, export, serve, and verify the
 `Muse-Glimmer-1.5-30B` EXL3 recipes on NVIDIA Hyperflare (`sm_120` / `sm_121`).
 `README.md` has the quick start and verified fidelity summary; `docs/MANUAL_INSTALL.md` has full manual build steps.
+Prefer `./install.sh --dry-run` first to inspect the auto-detected GPU profile and exact commands, then `./install.sh` to clone pins, download weights, export the core, and launch `flare run`.
 
 Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)**.
 
@@ -37,20 +38,23 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 
 ## 4. Export and serve
 
-- Export the Helios core (plain EXL3):
+- Preferred path: run `./install.sh --dry-run` to verify the detected GPU profile and planned commands, then run `./install.sh` (or `./install.sh --export-only`). It handles idempotent cloning, pin checks, downloads, core export caching, and launching `flare run <EXPORTED_CORE_DIR>`.
+- Note: `muse_glimmer` already exports text-only; do NOT pass a nonexistent `--no-vision` flag to `ignition export`.
+- Export the Helios core manually (plain EXL3):
   ```bash
   uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
     --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
   ```
-  Use `--kv-cache-dtype bf16` for exact KV logit parity checks.
-- Export with live DFlash-2 speculative decoding (`block_size=16`, `--mtp-draft-tokens 15`): place either the official QAT `W4A16_NVFP4` assistant (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`, `1.87 GB`, recommended on bandwidth-bound GPUs such as DGX Spark GB10 and RTX PRO 4500) or the BF16 assistant (`meta-models/Muse-Glimmer-1.5-30B-assistant`, served via `online_mxfp8`) at `<checkpoint>/assistant/`, omit `--no-mtp`, and pass `--mtp-draft-tokens 15`:
+  Use `--kv-cache-dtype bf16` for exact KV logit parity checks. For 16 GB Blackwell GPUs, use `3.0 bpw` plain (`--no-mtp --context 131072 --max-concurrency 4`) and pass `--kv-cache-limit 32768` to `flare run`.
+- Export with live DFlash-2 speculative decoding (`block_size=16`, `--mtp-draft-tokens 15`): place either the official QAT `W4A16_NVFP4` assistant (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`, `1.87 GB`, recommended on bandwidth-bound GPUs such as DGX Spark GB10 and RTX PRO 4500) or the BF16 assistant (`meta-models/Muse-Glimmer-1.5-30B-assistant`, served via `--online-mxfp8`) at `<checkpoint>/assistant/`, omit `--no-mtp`, and pass `--mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16` (`10` on 24 GB GPUs; add `--online-mxfp8` only for BF16 `online_mxfp8`, never for QAT `NVFP4`):
   ```bash
   uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
-    --gpus 0 --mtp-draft-tokens 15 --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
+    --gpus 0 --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16 \
+    --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
   ```
-- Start the server:
+- Start the server using the `<EXPORTED_CORE_DIR>` printed after `Exported cache entry:` by `ignition export` (never pass `./weights/...` directly to `flare run`):
   ```bash
-  flare run ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --port 8000
+  flare run <EXPORTED_CORE_DIR> --gpus 0 --host 127.0.0.1 --port 8000
   ```
 - Smoke test `curl -s http://127.0.0.1:8000/v1/models` and one deterministic (`temperature: 0`) `/v1/chat/completions` request.
 

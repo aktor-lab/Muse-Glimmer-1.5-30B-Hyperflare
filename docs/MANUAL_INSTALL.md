@@ -4,6 +4,8 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 
 Back to [`README.md`](../README.md) · Fidelity receipts & VRAM budgets: [`BENCHMARKS.md`](../BENCHMARKS.md)
 
+> **Want one-command auto-setup?** Run `./install.sh` (or `./install.sh --dry-run` first) from the repo root. It auto-detects your Blackwell GPU, pins both repos, downloads the recommended checkpoint and drafter, exports the Helios core, and launches `flare run` against the exported core directory.
+
 ---
 
 ## 1. Prerequisites
@@ -90,7 +92,9 @@ hf download aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw \
 
 ### Single-GPU Plain EXL3 (FP8 KV Cache - Recommended Default)
 
-Works across 24-32 GB (RTX 5090, RTX PRO 4500), 96 GB (RTX PRO 6000), and 121 GiB (DGX Spark GB10). For 16 GB consumer GPUs, use `3.0 bpw` with `--no-vision` (`13.793 GiB` peak PID VRAM verified on RTX PRO 4500):
+Works across 24-32 GB (RTX 5090, RTX PRO 4500), 96 GB (RTX PRO 6000), and 121 GiB (DGX Spark GB10). There is no `--no-vision` flag in `ignition export`: `muse_glimmer` already exports text-only. For 16 GB consumer GPUs, use `3.0 bpw` with `--no-mtp`, `--context 131072`, `--max-concurrency 4`, and pass `--kv-cache-limit 32768` to `flare run` (matching the verified `13.793 GiB` `< 14.5 GiB` peak PID VRAM gate on RTX PRO 4500).
+
+Note that `ignition export` prints `Exported cache entry: <EXPORTED_CORE_DIR>` when it finishes. Pass that `<EXPORTED_CORE_DIR>` path (not `../weights/...`) to `flare run`:
 
 ```bash
 cd ./hyperflare-recipes
@@ -104,9 +108,11 @@ uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --context 262144
 
 # Start OpenAI-compatible server on http://127.0.0.1:8000/v1
+# Replace <EXPORTED_CORE_DIR> with the path printed after "Exported cache entry:"
 ../hyperflare-inference/target/release/flare run \
-  ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+  <EXPORTED_CORE_DIR> \
   --gpus 0 \
+  --host 127.0.0.1 \
   --port 8000
 ```
 
@@ -150,18 +156,23 @@ hf download meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant \
 hf download meta-models/Muse-Glimmer-1.5-30B-assistant \
   --local-dir ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw/assistant
 
-# Export with live DFlash-2 (omit --no-mtp and pass --mtp-draft-tokens 15)
+# Export with live DFlash-2 (omit --no-mtp, pass --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16)
+# Add --online-mxfp8 only when using the BF16 assistant (Option B); do NOT pass it for QAT NVFP4 (Option A).
 uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --gpus 0 \
   --mtp-draft-tokens 15 \
+  --no-mtp-adaptive-verification \
+  --speculative-graph-budget 16 \
   --kv-cache-dtype fp8 \
   --max-concurrency 8 \
   --context 262144
 
 # Serve the exported Helios core
+# Replace <EXPORTED_CORE_DIR> with the path printed after "Exported cache entry:"
 ../hyperflare-inference/target/release/flare run \
-  ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+  <EXPORTED_CORE_DIR> \
   --gpus 0 \
+  --host 127.0.0.1 \
   --port 8000
 ```
 

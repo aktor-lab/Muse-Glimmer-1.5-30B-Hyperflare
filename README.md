@@ -17,16 +17,35 @@ Run Meta Superintelligence Labs' **[`meta-models/Muse-Glimmer-1.5-30B`](https://
 
 ---
 
-## Quick Start: Install & Run in 3 Steps
+## Quick Start
 
-### Pick Your Weight (Which Rung Fits My GPU?)
+```bash
+git clone https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.git && cd Muse-Glimmer-1.5-30B-Hyperflare
+./install.sh
+```
 
-- **16 GB GPU (RTX 5060 Ti / 5070 Ti / 5080):** `3.0 bpw` (`--no-vision`, `13.79 GiB` VRAM)
-- **24-32 GB GPU (RTX 5090 / RTX PRO 4500):** `4.0 bpw` (`18.8 GiB` on disk, recommended default) or `3.5 bpw` (`17.3 GiB`)
-- **96 GB Workstation (RTX PRO 6000) or 121 GiB DGX Spark:** `4.0 bpw` (fastest) or `5.0 / 6.0 bpw` (near-lossless)
-- **Browse all checkpoints & drafters:** **[Hugging Face EXL3 Collection](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d)** (all 5 targets + 3 calibrated EXL3 drafters)
+`./install.sh` checks your GPU (no `sudo`, never touches drivers/CUDA), clones the pinned Hyperflare stack, downloads the recommended EXL3 weights, exports the native Helios core (text-only), and serves an OpenAI-compatible endpoint at `http://127.0.0.1:8000/v1`.
 
-### Option A: 3-Step Copy-Paste Install
+**What `./install.sh` auto-picks for your GPU:**
+
+- **RTX PRO 6000 / >= 80 GiB (`sm_120`):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `1M` context (`1048576`), `max-concurrency 16` (auto-fills `~75 GiB` = `~11.8M` FP8 KV pool).
+- **32 GB Blackwell (`RTX 5090` / `RTX PRO 4500`, `sm_120`):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context (`262144`), `max-concurrency 8` (auto-fills `~12.7 GiB` = `~1.89M` FP8 KV pool; prints tip for optional `--drafter mxfp8` on RTX 5090).
+- **24 GB Blackwell (`sm_120`):** `3.5 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context, `max-concurrency 4` (`--speculative-graph-budget 10`). **16 GB Blackwell (`RTX 5060 Ti / 5070 Ti / 5080`):** `3.0 bpw` plain (`--no-mtp`), `128K` context, `max-concurrency 4`, `--kv-cache-limit 32768` (`13.793 GiB` `< 14.5 GiB` gate).
+- **DGX Spark GB10 121 GiB (`sm_121` / Arm64):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context, `max-concurrency 8` (`~2.10M` FP8 KV pool default; use `--kv-cache-limit memory --memory-limit 96G` for `~12M` shared KV pool).
+
+**Common overrides:**
+
+```bash
+./install.sh --dry-run                                   # preview detected profile & exact commands
+./install.sh --rung 5.0                                  # choose 3.0 | 3.5 | 4.0 | 5.0 | 6.0 bpw
+./install.sh --context 1048576                           # enable full 1M context on 32 GB+ cards
+./install.sh --kv-cache-limit memory --memory-limit 96G  # DGX Spark ~12M shared FP8 KV pool
+```
+
+*(Browse all 5 targets + 3 calibrated EXL3 drafters in the **[Hugging Face EXL3 Collection](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d)**.)*
+
+<details>
+<summary>Prefer manual commands? Expand 3-step manual install</summary>
 
 ```bash
 # Step 1: Clone pinned recipe branch and build native Rust Helios `flare` CLI
@@ -45,35 +64,38 @@ hf download meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant \
   --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw/assistant
 ```
 
-**Step 3: Export & serve** (choose fast DFlash-2 mode or plain mode):
+**Step 3: Export & serve** (`ignition export` prints `Exported cache entry: <EXPORTED_CORE_DIR>`; pass that exported core directory to `flare run`, not `./weights/...`. There is no `--no-vision` flag because `muse_glimmer` already exports text-only):
 
 ```bash
-# Fast DFlash-2 mode (--mtp-draft-tokens 15, recommended for 24+ GB GPUs & DGX Spark)
+# Fast DFlash-2 mode (recommended for 24+ GB GPUs & DGX Spark)
 uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
-  --gpus 0 --mtp-draft-tokens 15 --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
-./hyperflare-inference/target/release/flare run ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --port 8000
+  --gpus 0 --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16 \
+  --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
+./hyperflare-inference/target/release/flare run <EXPORTED_CORE_DIR> --gpus 0 --host 127.0.0.1 --port 8000
 ```
 
 ```bash
-# Plain mode (--no-mtp, smallest VRAM; for 16 GB cards use 3.0bpw and add --no-vision)
+# Plain mode (--no-mtp, smallest VRAM; for 16 GB cards use 3.0bpw, --context 131072, --max-concurrency 4, and --kv-cache-limit 32768)
 uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
   --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
-./hyperflare-inference/target/release/flare run ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --port 8000
+./hyperflare-inference/target/release/flare run <EXPORTED_CORE_DIR> --gpus 0 --host 127.0.0.1 --port 8000
 ```
 
 Quick sanity check once the server is up: `curl -s http://127.0.0.1:8000/v1/models`
 
 *(Need BF16 KV exact parity checks, multi-GPU TP2/TP4 sharding, or the BF16 `online_mxfp8` assistant? See **[`docs/MANUAL_INSTALL.md`](docs/MANUAL_INSTALL.md)**.)*
 
-### Option B: 1-Prompt Coding Agent Install
+</details>
+
+### 1-Prompt Coding Agent Install
 
 Paste this into **Claude Code, Codex, Cursor, Antigravity, or OpenCode**:
 
 ```text
 Set up and run Muse-Glimmer-1.5-30B EXL3 on Hyperflare locally using https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.
-Follow AGENTS.md and ENGINE_PIN.json strictly: check GPU compute_cap (>=12.0), CUDA (>=13.0), Python 3.12, and free disk (>=25 GB) first;
-never modify drivers/CUDA or run sudo without asking; clone aktor-lab/hyperflare-recipes@feat/muse-glimmer-1p5-exl3-unified and verify commit e1253fde;
-clone NVIDIA/hyperflare-inference@fa06ae29d and build flare-cli; export and serve the chosen EXL3 checkpoint via ignition export + flare run;
+Follow AGENTS.md and ENGINE_PIN.json strictly: check GPU compute_cap (>=12.0), CUDA (>=13.0), Python 3.12, and free disk (>=25 GB / >=32 GB with DFlash-2) first;
+never modify drivers/CUDA or run sudo without asking; run ./install.sh --dry-run to confirm the auto-selected profile, then run ./install.sh
+(which pins aktor-lab/hyperflare-recipes@e1253fde and NVIDIA/hyperflare-inference@fa06ae29d, exports the core, and launches flare run <EXPORTED_CORE_DIR>);
 smoke test /v1/models and /v1/chat/completions; then run aktor-verify against the live server and report the receipt.png path and verified numbers.
 ```
 

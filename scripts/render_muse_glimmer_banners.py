@@ -430,27 +430,67 @@ def _draw_card(
     heading: str,
     sub: str,
     *,
+    label: str | None = None,
+    meta: str | None = None,
     heading_size: int = 21,
     sub_size: int = 14,
     accent_rgb: tuple[int, int, int] = (96, 165, 250),
 ) -> None:
     _draw_glass_pane(canvas, box_1x, 18, blur_radius_1x=22)
     d = ImageDraw.Draw(canvas)
-    x0, y0, x1, _y1 = box_1x
+    x0, y0, x1, y1 = box_1x
+    pad_x = 16
+    max_w = (x1 - x0 - 2 * pad_x) * SCALE
     # Tiny crisp glowing accent indicator bar at top-left inside pane
     d.rounded_rectangle(
-        [(x0 + 18) * SCALE, (y0 + 14) * SCALE, (x0 + 40) * SCALE, (y0 + 17) * SCALE],
+        [(x0 + pad_x) * SCALE, (y0 + 13) * SCALE, (x0 + pad_x + 22) * SCALE, (y0 + 16) * SCALE],
         radius=2 * SCALE,
         fill=(accent_rgb[0], accent_rgb[1], accent_rgb[2], 225),
     )
-    f_h = _font("sg_bold", heading_size)
-    f_s = _font("sg_reg", sub_size)
-    max_w = (x1 - x0 - 36) * SCALE
-    while heading_size >= 16 and d.textlength(heading, font=f_h) > max_w:
-        heading_size -= 1
-        f_h = _font("sg_bold", heading_size)
-    d.text(((x0 + 18) * SCALE, (y0 + 28) * SCALE), heading, font=f_h, fill=WHITE)
-    d.text(((x0 + 18) * SCALE, (y0 + 64) * SCALE), sub, font=f_s, fill=MUTED_CARD)
+    if label:
+        f_lbl = _font("mono", 10, weight=700)
+        ls = 10
+        while ls >= 8 and d.textlength(label, font=f_lbl) > max_w:
+            ls -= 1
+            f_lbl = _font("mono", ls, weight=700)
+        d.text(((x0 + pad_x) * SCALE, (y0 + 24) * SCALE), label, font=f_lbl, fill=EYEBROW_BLUE)
+        hy = y0 + 44
+    else:
+        hy = y0 + 28
+
+    hs = heading_size
+    f_h = _font("sg_bold", hs)
+    while hs >= 16 and d.textlength(heading, font=f_h) > max_w:
+        hs -= 1
+        f_h = _font("sg_bold", hs)
+    d.text(((x0 + pad_x) * SCALE, hy * SCALE), heading, font=f_h, fill=WHITE)
+
+    if meta:
+        ms = 12
+        f_m = _font("sg_med", ms)
+        while ms >= 9 and d.textlength(meta, font=f_m) > max_w:
+            ms -= 1
+            f_m = _font("sg_med", ms)
+        d.text(((x0 + pad_x) * SCALE, (hy + 34) * SCALE), meta, font=f_m, fill=SUBTITLE_BLUE)
+        div_y = y1 - 40
+        d.line(
+            [((x0 + pad_x) * SCALE, div_y * SCALE), ((x1 - pad_x) * SCALE, div_y * SCALE)],
+            fill=(165, 210, 255, 48),
+            width=max(1, SCALE),
+        )
+        ss = sub_size
+        f_s = _font("sg_reg", ss)
+        while ss >= 9 and d.textlength(sub, font=f_s) > max_w:
+            ss -= 1
+            f_s = _font("sg_reg", ss)
+        d.text(((x0 + pad_x) * SCALE, (div_y + 11) * SCALE), sub, font=f_s, fill=MUTED_CARD)
+    else:
+        ss = sub_size
+        f_s = _font("sg_reg", ss)
+        while ss >= 10 and d.textlength(sub, font=f_s) > max_w:
+            ss -= 1
+            f_s = _font("sg_reg", ss)
+        d.text(((x0 + pad_x) * SCALE, (y0 + 64) * SCALE), sub, font=f_s, fill=MUTED_CARD)
 
 
 def render_social_preview(backdrop_path: Path, out_path: Path) -> None:
@@ -463,11 +503,11 @@ def render_social_preview(backdrop_path: Path, out_path: Path) -> None:
             "Hyperflare EXL3 Serving Kit",
             "DFlash-2 + Vision",
             eyebrow,
-            "RTX 5090", "32 GB · 4.0-6.0 bpw",
+            "RTX 5090", "32 GB · 4.0 bpw Verified",
             "RTX PRO 6000", "96 GB · Full EXL3 Ladder",
-            "RTX PRO 4500", "32 GB · Workstation",
-            "RTX 5060 Ti · 5070 Ti · 5080", "16 GB Consumer · 3.0-3.5 bpw",
-            "DGX Spark GB10", "121 GiB · sm_121 Arm64",
+            "RTX PRO 4500", "32 GB · 3.0-6.0 bpw",
+            "RTX 5060 Ti · 5070 Ti · 5080", "16 GB · 3.0 bpw (13.68 GiB -vb 6)",
+            "DGX Spark GB10", "121 GiB · 3.0-6.0 bpw Arm64",
         ]
     )
 
@@ -485,23 +525,23 @@ def render_social_preview(backdrop_path: Path, out_path: Path) -> None:
     d.text((73 * SCALE, 277 * SCALE), eyebrow, font=_font("mono", 12, weight=600), fill=EYEBROW_BLUE)
 
     # Row 1: 3 frosted glass cards (y=308..412, x=56..747)
-    _draw_card(canvas, (56, 308, 277, 412), "RTX 5090", "32 GB · 4.0-6.0 bpw", accent_rgb=(96, 165, 250))
+    _draw_card(canvas, (56, 308, 277, 412), "RTX 5090", "32 GB · 4.0 bpw Verified", accent_rgb=(96, 165, 250))
     _draw_card(canvas, (291, 308, 512, 412), "RTX PRO 6000", "96 GB · Full EXL3 Ladder", accent_rgb=(56, 189, 248))
-    _draw_card(canvas, (526, 308, 747, 412), "RTX PRO 4500", "32 GB · Workstation", accent_rgb=(129, 140, 248))
+    _draw_card(canvas, (526, 308, 747, 412), "RTX PRO 4500", "32 GB · 3.0-6.0 bpw", accent_rgb=(129, 140, 248))
 
     # Row 2: 2 frosted glass cards (y=426..530, <= 548px X safe clearance)
     _draw_card(
         canvas,
         (56, 426, 442, 530),
         "RTX 5060 Ti · 5070 Ti · 5080",
-        "16 GB Consumer · 3.0-3.5 bpw",
+        "16 GB · 3.0 bpw (13.68 GiB -vb 6)",
         accent_rgb=(96, 165, 250),
     )
     _draw_card(
         canvas,
         (456, 426, 747, 530),
         "DGX Spark GB10",
-        "121 GiB · sm_121 Arm64",
+        "121 GiB · 3.0-6.0 bpw Arm64",
         accent_rgb=(56, 189, 248),
     )
 
@@ -515,21 +555,38 @@ def render_preview_banner(backdrop_path: Path, pin_path: Path, out_path: Path) -
     pin: dict[str, Any] = json.loads(pin_path.read_text(encoding="utf-8"))
     banner = (pin.get("receipts") or {}).get("banner") or {}
     title = str(pin.get("model_title") or "Muse-Glimmer-1.5-30B")
-    hero_stat = str(banner.get("hero_stat") or "EXL3 Verified")
+    hero_stat = str(banner.get("hero_stat") or "4-GPU Verified")
     hero_pill = str(banner.get("hero_pill") or "3.0-6.0 bpw · DFlash-2")
     cards = list(
         banner.get("cards")
         or [
-            {"headline": "KL 0.0041", "subline": "6.0 bpw · 98.54% top-1"},
-            {"headline": "KL 0.0265", "subline": "4.0 bpw · 95.39% top-1"},
-            {"headline": "BF16 Vision", "subline": "809/809 exact via -vb 16"},
+            {
+                "label": "DECODE + DFLASH-2",
+                "headline": "274.6 tok/s",
+                "meta": "5-domain mean, PRO 6000, 4.0 bpw",
+                "subline": "RTX 5090 212 · DGX Spark 57",
+            },
+            {
+                "label": "CONCURRENCY",
+                "headline": "1,127 tok/s",
+                "meta": "c=64, PRO 6000",
+                "subline": "RTX 5090 692 · Spark 383 (c=32)",
+            },
+            {
+                "label": "PREFILL",
+                "headline": "5,069 tok/s",
+                "meta": "2K, PRO 6000",
+                "subline": "64K 4,255 · DGX Spark 1,103",
+            },
         ]
     )[:3]
     pills = list(banner.get("pills") or ["PRO 6000", "RTX 5090", "PRO 4500", "16 GB", "DGX SPARK"])[:5]
 
     _check_clean_text(
         [title, hero_stat, hero_pill]
+        + [str(c.get("label", "")) for c in cards]
         + [str(c["headline"]) for c in cards]
+        + [str(c.get("meta", "")) for c in cards]
         + [str(c["subline"]) for c in cards]
         + [str(p) for p in pills]
     )
@@ -539,15 +596,17 @@ def render_preview_banner(backdrop_path: Path, pin_path: Path, out_path: Path) -
     _draw_headline_and_sub(canvas, title, hero_stat, hero_pill, subtitle_is_hero_stat=True)
 
     accents = [(96, 165, 250), (56, 189, 248), (129, 140, 248)]
-    cw, gap, x = 221, 14, 56
+    cw, gap, x = 228, 12, 56
     for i, c in enumerate(cards):
         _draw_card(
             canvas,
-            (x, 298, x + cw, 438),
+            (x, 292, x + cw, 448),
             str(c["headline"]),
             str(c["subline"]),
+            label=str(c.get("label") or "") or None,
+            meta=str(c.get("meta") or "") or None,
             heading_size=26,
-            sub_size=14,
+            sub_size=12,
             accent_rgb=accents[i % len(accents)],
         )
         x += cw + gap

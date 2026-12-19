@@ -1,7 +1,8 @@
 {
   "schema": "muse-glimmer-hyperflare-pin/1",
-  "release_status": "staging",
+  "release_status": "live_verified",
   "target_repo": "https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare",
+  "hf_collection": "https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d",
   "model_title": "Muse-Glimmer-1.5-30B",
   "authors": [
     "Lasse (@lasse_ai)",
@@ -39,11 +40,16 @@
     "drafter": {
       "repo": "meta-models/Muse-Glimmer-1.5-30B-assistant",
       "revision": "f8417c127ef8",
+      "qat_nvfp4_repo": "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant",
       "architecture": "DFlash2DraftModel",
       "block_size": 16,
       "target_layer_ids": [1, 13, 25, 37, 49],
       "mask_token_id": 201818,
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "bf16_disk_bytes": 5544366922,
+      "bf16_disk_gib": 5.1636,
+      "qat_nvfp4_disk_gb": 1.87,
+      "dflash2_serving_note": "ExLlamaV3 exllamav3/architecture/dflash2.py:_resolve_target only sets embed_modules=2 inside the looped-target branch (if visits:). Because MuseGlimmerTextModel is non-looped (visits is None) yet stores embed_norm (RMSNorm) at modules[1], attaching DFlash2Model in ExLlamaV3 skips embed_norm unless _resolve_target checks modules[1] on non-looped targets and sets embed_modules=2."
     }
   },
   "engine": {
@@ -52,17 +58,21 @@
       "repo_url": "https://github.com/NVIDIA/hyperflare-inference.git",
       "branch": "main",
       "commit_sha": "fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da",
-      "commit_short": "fa06ae29d"
+      "commit_short": "fa06ae29d",
+      "benchmark_runtime_commit_short": "95002af7"
     },
     "recipes": {
       "name": "aktor-lab/hyperflare-recipes",
-      "repo_url": "https://github.com/aktor-lab/hyperflare-recipes.git",
-      "branch": "muse-glimmer-1.5-exl3",
-      "commit_sha": "ab26cf30ef55161e83dfd3c791a255a52b3aca80",
-      "commit_short": "ab26cf30e",
-      "base_commit_sha": "d08cedc6577d257e0613fc292aa56aea4b6e4eff",
-      "base_commit_short": "d08cedc65",
-      "hygiene_note": "ab26cf30e adds a 2-file public-hygiene scrub atop d08cedc65 replacing local checkpoint paths with public Hugging Face repo metadata and an optional env-gated snapshot test (219 passed, 1 skipped on CPU pytest).",
+      "repo_url": "https://github.com/aktor-lab/hyperflare-recipes",
+      "branch": "feat/muse-glimmer-1p5-exl3-unified",
+      "commit_sha": "e1253fde7a158966139f86a6173ff5d2740b3d1f",
+      "commit_short": "e1253fde",
+      "base_commit_sha": "98b523e7e895301ee818f5cd4db6949596aab555",
+      "base_commit_short": "98b523e7",
+      "previous_pin_branch": "muse-glimmer-1.5-exl3",
+      "previous_pin_commit_short": "ab26cf30e",
+      "unified_kernel_exports": 19,
+      "hygiene_note": "Public fork aktor-lab/hyperflare-recipes branch feat/muse-glimmer-1p5-exl3-unified (e1253fde, base 98b523e7) consolidates the 19 zero-spill dual-arch sm_120a/sm_121a CUDA kernels, DFlash-2 logit scaling fix, QAT W4A16_NVFP4 support, TP=1 bounded top-64 sparse verification, fused head_norm+RoPE, and SM120 atomic-free 2-stage K+V pair kernel.",
       "supported_archs": [
         "sm_120",
         "sm_121"
@@ -77,35 +87,12 @@
     }
   },
   "weights": {
+    "hf_collection": "https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d",
     "exl3_ladder": {
-      "4.0bpw": {
-        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw",
-        "status": "fidelity_verified_upload_pending",
-        "codebook": "mul1",
-        "bits": 4.0,
-        "head_bits": 6,
-        "embed_bits": 16,
-        "vision_bits": 16,
-        "vision_bf16_exact_tensors": "809/809",
-        "text_bytes": 16296769924,
-        "text_gib": 15.18,
-        "on_disk_gib": 18.76
-      },
-      "5.0bpw": {
-        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-EXL3-5.0bpw",
-        "status": "fidelity_verified_upload_pending",
-        "codebook": "mul1",
-        "bits": 5.0,
-        "head_bits": 6,
-        "embed_bits": 16,
-        "vision_bits": 16,
-        "vision_bf16_exact_tensors": "809/809",
-        "text_bytes": 19442235780,
-        "text_gib": 18.11,
-        "on_disk_gib": 21.69
-      },
       "6.0bpw": {
-        "status": "fidelity_verified_upload_pending",
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-EXL3-6.0bpw",
+        "hf_commit": "d76a6c89461b",
+        "status": "live_hf_and_hyperflare_verified",
         "codebook": "mul1",
         "bits": 6.0,
         "head_bits": 6,
@@ -117,19 +104,52 @@
         "text_gib": 21.04,
         "on_disk_gib": 24.62
       },
+      "5.0bpw": {
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-EXL3-5.0bpw",
+        "hf_commit": "a2dae4b83b2f",
+        "status": "live_hf_and_hyperflare_verified",
+        "codebook": "mul1",
+        "bits": 5.0,
+        "head_bits": 6,
+        "embed_bits": 16,
+        "vision_bits": 16,
+        "vision_bf16_exact_tensors": "809/809",
+        "text_bytes": 19442235780,
+        "text_gib": 18.11,
+        "on_disk_gib": 21.69
+      },
+      "4.0bpw": {
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw",
+        "hf_commit": "021284514156",
+        "status": "live_hf_and_hyperflare_verified",
+        "codebook": "mul1",
+        "bits": 4.0,
+        "head_bits": 6,
+        "embed_bits": 16,
+        "vision_bits": 16,
+        "vision_bf16_exact_tensors": "809/809",
+        "text_bytes": 16296769924,
+        "text_gib": 15.18,
+        "on_disk_gib": 18.76
+      },
       "3.5bpw": {
-        "status": "in_progress",
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.5bpw",
+        "hf_commit": "5386e440923c",
+        "status": "live_hf_and_hyperflare_verified",
         "codebook": "mul1",
         "bits": 3.5,
         "head_bits": 6,
         "embed_bits": 16,
         "vision_bits": 16,
+        "vision_bf16_exact_tensors": "809/809",
         "text_bytes": 14724036996,
         "text_gib": 13.71,
         "on_disk_gib": 17.29
       },
       "3.0bpw": {
-        "status": "fidelity_verified_upload_pending",
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.0bpw",
+        "hf_commit": "1b5f2e4dc539",
+        "status": "live_hf_and_hyperflare_verified",
         "codebook": "mul1",
         "bits": 3.0,
         "head_bits": 6,
@@ -139,26 +159,92 @@
         "vram_gib": 9.83,
         "text_bytes": 13151304068,
         "text_gib": 12.25,
-        "on_disk_gib": 15.83
+        "on_disk_gib": 15.83,
+        "with_vb6_vision_gib": 13.68,
+        "no_vision_16gb_peak_vram_gib": 13.793
+      }
+    },
+    "exl3_dflash2_drafters": {
+      "4.0bpw-mixed": {
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-4.0bpw-mixed",
+        "hf_commit": "8412b274ab5d",
+        "status": "live_hf_acceptance_verified",
+        "disk_bytes": 1707560379,
+        "disk_gb": 1.7076,
+        "disk_gib": 1.5903,
+        "gate_tps": 139.21,
+        "gate_speedup_vs_plain": 1.641,
+        "gate_tau_total": 2.8326,
+        "gate_delta_tau_vs_bf16": 0.0202,
+        "gate_draft_acc_pct": 12.22,
+        "gate_greedy_parity": "26/32"
+      },
+      "5.0bpw": {
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-5.0bpw",
+        "hf_commit": "a7da707305d9",
+        "status": "live_hf_acceptance_verified",
+        "disk_bytes": 2031308205,
+        "disk_gb": 2.0313,
+        "disk_gib": 1.8918,
+        "gate_tps": 138.18,
+        "gate_speedup_vs_plain": 1.629,
+        "gate_tau_total": 2.8209,
+        "gate_delta_tau_vs_bf16": 0.0085,
+        "gate_draft_acc_pct": 12.14,
+        "gate_greedy_parity": "26/32"
+      },
+      "6.0bpw": {
+        "hf_repo": "aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw",
+        "hf_commit": "69084cda25ea",
+        "status": "live_hf_acceptance_verified",
+        "disk_bytes": 2350796205,
+        "disk_gb": 2.3508,
+        "disk_gib": 2.1893,
+        "gate_tps": 134.02,
+        "gate_speedup_vs_plain": 1.58,
+        "gate_tau_total": 2.8113,
+        "gate_delta_tau_vs_bf16": -0.0011,
+        "gate_draft_acc_pct": 12.08,
+        "gate_greedy_parity": "26/32"
+      },
+      "acceptance_gate_baseline": {
+        "prompts": 32,
+        "max_new_tokens": 256,
+        "new_tokens": 7481,
+        "target": "Muse-Glimmer-1.5-30B-EXL3-4.0bpw",
+        "plain_tps": 84.81,
+        "bf16_drafter_tps": 119.93,
+        "bf16_drafter_speedup_vs_plain": 1.414,
+        "bf16_drafter_tau_total": 2.8124,
+        "bf16_drafter_acc_pct": 12.08,
+        "bf16_drafter_disk_gib": 5.1636,
+        "bf16_drafter_greedy_parity": "26/32",
+        "note": "All 3 calibrated EXL3 drafters match the BF16 master drafter on the exact same 26/32 prompts (5 length-matched token diffs plus 1 EOS/length match in summary counts) and beat BF16 master wall throughput in ExLlamaV3 due to 2.4x to 3.2x smaller drafter weights."
       }
     }
   },
   "receipts": {
     "banner": {
-      "hero_stat": "EXL3 Verified",
+      "hero_stat": "4-GPU Verified",
       "hero_pill": "3.0-6.0 bpw · DFlash-2",
       "cards": [
         {
-          "headline": "KL 0.0041",
-          "subline": "6.0 bpw · 98.54% top-1"
+          "label": "DECODE + DFLASH-2",
+          "headline": "274.6 tok/s",
+          "meta": "5-domain mean, PRO 6000, 4.0 bpw",
+          "subline": "RTX 5090 212 · DGX Spark 57"
         },
         {
-          "headline": "KL 0.0265",
-          "subline": "4.0 bpw · 95.39% top-1"
+          "label": "CONCURRENCY",
+          "headline": "1,127 tok/s",
+          "meta": "c=64, PRO 6000",
+          "subline": "RTX 5090 692 · Spark 383 (c=32)"
         },
         {
-          "headline": "BF16 Vision",
-          "subline": "809/809 exact via -vb 16"
+          "label": "PREFILL",
+          "headline": "5,069 tok/s",
+          "meta": "2K, PRO 6000",
+          "subline": "64K 4,255 · DGX Spark 1,103"
         }
       ],
       "pills": [
@@ -174,20 +260,20 @@
       "eval_sha256": "0352066c28883a206c19041e93ae6724142ea1bb455bf060f26d23ae3001e374",
       "rows": 116,
       "positions": 130956,
-      "exl3_4.0bpw": {
-        "mean_kl": 0.026503763233526417,
-        "median_kl": 0.0023524247808381915,
-        "p95_kl": 0.06726035661995411,
-        "p99_kl": 0.4592516317963596,
-        "top1_pct": 95.3915819053728,
+      "exl3_6.0bpw": {
+        "mean_kl": 0.004115977228108818,
+        "median_kl": 0.00017981282144319266,
+        "p95_kl": 0.00513545807916671,
+        "p99_kl": 0.04417167436331507,
+        "top1_pct": 98.54302208375331,
         "ref_nll": 2.128286208998545,
-        "cand_nll": 2.128891848230677,
+        "cand_nll": 2.129166165744588,
         "ref_ppl": 8.400457838930643,
-        "cand_ppl": 8.405547026716107,
-        "ppl_change_pct": 0.06058226686022919,
-        "peak_reserved_gib": 18.46,
-        "load_s": 1.08,
-        "score_s": 31.45,
+        "cand_ppl": 8.407853131767576,
+        "ppl_change_pct": 0.0880344021567491,
+        "peak_reserved_gib": 24.26,
+        "vram_gib": 18.65,
+        "smoke_exact_vs_bf16": "3/3",
         "vision_bf16_exact": "809/809"
       },
       "exl3_5.0bpw": {
@@ -202,26 +288,382 @@
         "cand_ppl": 8.387955929741684,
         "ppl_change_pct": -0.14882414064411137,
         "peak_reserved_gib": 21.23,
-        "load_s": 1.08,
-        "score_s": 33.63,
         "vision_bf16_exact": "809/809"
       },
-      "exl3_6.0bpw": {
-        "mean_kl": 0.0041,
-        "top1_pct": 98.54,
-        "vram_gib": 18.65,
+      "exl3_4.0bpw": {
+        "mean_kl": 0.026503763233526417,
+        "median_kl": 0.0023524247808381915,
+        "p95_kl": 0.06726035661995411,
+        "p99_kl": 0.4592516317963596,
+        "top1_pct": 95.3915819053728,
+        "ref_nll": 2.128286208998545,
+        "cand_nll": 2.128891848230677,
+        "ref_ppl": 8.400457838930643,
+        "cand_ppl": 8.405547026716107,
+        "ppl_change_pct": 0.06058226686022919,
+        "peak_reserved_gib": 18.46,
+        "vision_bf16_exact": "809/809"
+      },
+      "exl3_3.5bpw": {
+        "mean_kl": 0.041276985065128745,
+        "median_kl": 0.004390172194689512,
+        "p95_kl": 0.12675480917096138,
+        "p99_kl": 0.7393243044614791,
+        "top1_pct": 93.78875347444944,
+        "ref_nll": 2.128286208998545,
+        "cand_nll": 2.137269710629704,
+        "ref_ppl": 8.400457838930643,
+        "cand_ppl": 8.4762633553069,
+        "ppl_change_pct": 0.9023974386841999,
+        "peak_reserved_gib": 16.88,
         "vision_bf16_exact": "809/809"
       },
       "exl3_3.0bpw": {
-        "mean_kl": 0.0662,
-        "top1_pct": 92.19,
+        "mean_kl": 0.06623439215586358,
+        "median_kl": 0.008618633728474379,
+        "p95_kl": 0.220163282006979,
+        "p99_kl": 1.2083421945571828,
+        "top1_pct": 92.1897431198265,
+        "ref_nll": 2.128286208998545,
+        "cand_nll": 2.1501922446878114,
+        "ref_ppl": 8.400457838930643,
+        "cand_ppl": 8.586508949250215,
+        "ppl_change_pct": 2.2147734550531935,
+        "peak_reserved_gib": 15.41,
         "vram_gib": 9.83,
         "vision_bf16_exact": "809/809"
       }
     },
+    "vision_quant_study": {
+      "job_id": "job-a8a959143d",
+      "quant_mode": "data_free_exl3_mul1_out_scales_always",
+      "num_images": 12,
+      "scored_positions": 768,
+      "bf16_reference": {
+        "vision_tensors": 809,
+        "safetensors_gib": 3.5797,
+        "vram_gib": 3.6935
+      },
+      "vb6": {
+        "quantized_linears": 300,
+        "bf16_preserved": 509,
+        "safetensors_gib": 1.4315,
+        "vram_gib": 1.5051,
+        "disk_saved_gib": 2.1482,
+        "vram_saved_gib": 2.1884,
+        "cos_mean": 0.987213,
+        "sqnr_db_mean": 16.27,
+        "mean_kl": 0.089155,
+        "median_kl": 0.004889,
+        "p95_kl": 0.228245,
+        "top1_pct": 93.36,
+        "greedy_64tok_exact": "0/12",
+        "combined_3p0bpw_gib": 13.6799,
+        "fits_under_14p5_gib": true
+      },
+      "vb5": {
+        "safetensors_gib": 1.2164,
+        "vram_gib": 1.2551,
+        "mean_kl": 0.156934,
+        "p95_kl": 0.443581,
+        "top1_pct": 91.93,
+        "combined_3p0bpw_gib": 13.4648
+      },
+      "vb4": {
+        "safetensors_gib": 1.0012,
+        "vram_gib": 1.0051,
+        "mean_kl": 0.175584,
+        "p95_kl": 0.776637,
+        "top1_pct": 89.58,
+        "combined_3p0bpw_gib": 13.2496,
+        "note": "Qualitative cliff: kitten misidentified as puppy and OCR flips Fewest to Fastest."
+      },
+      "recommendation": "Keep BF16 vision (-vb 16) on 24+ GB tiers; use -vb 6 when multimodal 16 GB fit is required (3.0 bpw + -vb 6 = 13.680 GiB, 0.820 GiB headroom under 14.5 GiB). Note that data-free -vb 6 is not strictly lossless (minor chart/OCR drift)."
+    },
     "hyperflare_live_benchmarks": {
-      "status": "in_progress",
-      "note": "Live Hyperflare sm_120 (RTX PRO 6000, RTX 5090, RTX PRO 4500, 16 GB) and sm_121 (DGX Spark GB10) throughput and DFlash-2 receipts are in progress. Zero fabricated tok/s figures are published."
+      "status": "verified",
+      "runtime": "Native Rust flare (Helios), FP8 KV cache unless noted",
+      "gpus": {
+        "rtx_pro_6000_96gb": {
+          "arch": "sm_120a",
+          "sms": 188,
+          "vram_mib": 97887,
+          "peak_bw_gbs": 1792,
+          "runs": {
+            "plain_4.0bpw_opt": {
+              "job_id": "job-ea347979c8",
+              "c1_short_tps": 71.57,
+              "c1_5domain_mean_tps": 75.41,
+              "c1_itl_ms": 13.26,
+              "c8_agg_tps": 445.37,
+              "c16_agg_tps": 681.87,
+              "c32_agg_tps": 794.3,
+              "c64_agg_tps": 1127.32,
+              "prefill_2k_tps": 4923.6,
+              "prefill_8k_tps": 4825.8,
+              "prefill_32k_tps": 4538.8,
+              "prefill_64k_tps": 4255.2,
+              "loaded_gib": 16.24,
+              "kv_pool_gib": 78.14,
+              "live_kl_n128_mean": 0.01968,
+              "live_kl_n128_top1_pct": 96.88
+            },
+            "df2_online_mxfp8_4.0bpw_kv_pair": {
+              "job_id": "job-b5fd89c770",
+              "drafter_format": "online_mxfp8",
+              "draft_tokens": 15,
+              "c1_short_med_tps": 582.85,
+              "c1_short_peak_tps": 663.81,
+              "c1_5domain_mean_tps": 245.17,
+              "tau_mean": 4.19,
+              "ms_per_round": 17.05,
+              "c8_agg_tps": 795.68,
+              "c16_agg_tps": 835.79,
+              "c32_agg_tps": 869.36,
+              "prefill_2k_tps": 5068.6,
+              "prefill_8k_tps": 4926.7,
+              "prefill_32k_tps": 4666.0,
+              "loaded_gib": 20.64,
+              "kv_pool_gib": 73.72
+            },
+            "df2_qat_nvfp4_4.0bpw_kv_pair": {
+              "job_id": "job-b5fd89c770",
+              "drafter_format": "qat_w4a16_nvfp4",
+              "draft_tokens": 15,
+              "c1_short_med_tps": 489.5,
+              "c1_short_peak_tps": 561.37,
+              "c1_5domain_mean_tps": 274.6,
+              "tau_mean": 4.549,
+              "ms_per_round": 16.52,
+              "c8_agg_tps": 579.61,
+              "c16_agg_tps": 961.52,
+              "c32_agg_tps": 915.91,
+              "prefill_2k_tps": 4981.8,
+              "prefill_8k_tps": 4928.5,
+              "prefill_32k_tps": 4618.1,
+              "loaded_gib": 18.98,
+              "kv_pool_gib": 75.38,
+              "live_kl_n128_mean": 0.01968,
+              "live_kl_n128_top1_pct": 96.88
+            },
+            "plain_3.0bpw_smoke": {
+              "job_id": "job-b5fd89c770",
+              "c1_short_tps": 77.69,
+              "loaded_gib": 13.25
+            },
+            "plain_5.0bpw_smoke": {
+              "job_id": "job-9de7181fe6",
+              "c1_short_tps": 61.57,
+              "loaded_gib": 19.11
+            },
+            "plain_6.0bpw_smoke": {
+              "job_id": "job-9de7181fe6",
+              "c1_short_tps": 55.78,
+              "loaded_gib": 22.04
+            }
+          }
+        },
+        "rtx_5090_32gb": {
+          "arch": "sm_120a",
+          "sms": 170,
+          "vram_mib": 32607,
+          "peak_bw_gbs": 1792,
+          "verified_job_id": "job-498068c680",
+          "proxy_job_id": "job-eca2ebc4ee",
+          "kl_parity_note": "NOT run on Site B (BF16 reference bundle resides on Site A). 3/3 greedy smoke matched Plain character-for-character.",
+          "runs": {
+            "plain_4.0bpw": {
+              "c1_code_tps": 74.47,
+              "c1_prose_tps": 74.37,
+              "c1_fixed256_tps": 73.35,
+              "c8_agg_tps": 384.71,
+              "c16_agg_tps": 558.1,
+              "c32_agg_tps": 691.58,
+              "prefill_2k_tps": 3360,
+              "prefill_8k_tps": 3276,
+              "prefill_32k_tps": 3096
+            },
+            "df2_qat_nvfp4_4.0bpw": {
+              "drafter_format": "qat_w4a16_nvfp4",
+              "draft_tokens": 15,
+              "c1_code_tps": 208.25,
+              "c1_code_peak_tps": 242.59,
+              "c1_code_tau": 3.67,
+              "c1_prose_tps": 153.65,
+              "c1_prose_tau": 2.62,
+              "c1_fixed256_tps": 727.7,
+              "ms_per_round": 17.38,
+              "c8_agg_tps": 602.01,
+              "prefill_2k_tps": 3351,
+              "prefill_8k_tps": 3266,
+              "prefill_32k_tps": 3099
+            },
+            "df2_online_mxfp8_4.0bpw": {
+              "drafter_format": "online_mxfp8",
+              "draft_tokens": 15,
+              "c1_4prompt_mean_tps": 211.88,
+              "c1_code_tps": 259.65,
+              "c1_code_peak_tps": 267.66,
+              "c1_code_tau": 4.72,
+              "c1_code_peak_tau": 4.9,
+              "c1_prose_tps": 164.11,
+              "c1_prose_peak_tps": 171.4,
+              "c1_prose_tau": 2.91,
+              "c1_fixed256_tps": 753.62,
+              "ms_per_round": 18.01,
+              "c8_agg_tps": 650.94,
+              "prefill_2k_tps": 3380,
+              "prefill_8k_tps": 3303,
+              "prefill_32k_tps": 3118
+            }
+          }
+        },
+        "rtx_pro_4500_32gb": {
+          "arch": "sm_120a",
+          "sms": 82,
+          "vram_gib": 32,
+          "peak_bw_gbs": 896,
+          "runs": {
+            "3.0bpw_plain_novision_16gb_prequal": {
+              "job_id": "job-5c0d1945ef",
+              "peak_pid_vram_gib": 13.793,
+              "gate_14p5_gib": "PASS",
+              "loaded_gib": 13.18,
+              "c1_stream_tps": 50.93,
+              "c4_agg_tps": 169.95,
+              "prefill_2k_tps": 1998.5,
+              "prefill_8k_tps": 2042.9,
+              "prefill_32k_tps": 1997.9,
+              "live_kl_n256_median": 0.00383,
+              "live_kl_n256_top1_pct": 87.11
+            },
+            "3.5bpw_df2_qat_nvfp4": {
+              "job_id": "job-83770d8bfb",
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 16.86,
+              "c1_5domain_mean_tps": 153.06,
+              "c1_code_peak_tps": 255.4,
+              "tau_mean": 5.85,
+              "c8_agg_tps": 325.06,
+              "prefill_8k_tps": 1915.5,
+              "live_kl_n256_median": 0.0027,
+              "live_kl_n256_top1_pct": 88.67
+            },
+            "4.0bpw_plain_c32": {
+              "job_id": "job-48eb25f710",
+              "loaded_gib": 16.2,
+              "c1_decode_tps": 45.24,
+              "c1_stream_tps": 44.13,
+              "c8_agg_tps": 286.87,
+              "c16_agg_tps": 288.53,
+              "c32_agg_tps": 490.6,
+              "prefill_8k_tps": 1962.5,
+              "live_kl_n256_median": 0.00181,
+              "live_kl_n256_top1_pct": 89.84
+            },
+            "4.0bpw_df2_qat_nvfp4": {
+              "job_id": "job-472de85bae",
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 18.35,
+              "c1_5domain_mean_tps": 186.8,
+              "c1_code_peak_tps": 312.6,
+              "tau_mean": 6.47,
+              "ms_per_round": 33.33,
+              "ms_per_round_steady": 30.31,
+              "c8_agg_tps": 353.01,
+              "c16_agg_tps": 392.06,
+              "prefill_8k_tps": 1949.0
+            },
+            "4.0bpw_df2_online_mxfp8": {
+              "job_id": "job-2769e6a5df",
+              "drafter_format": "online_mxfp8",
+              "loaded_gib": 19.98,
+              "c1_5domain_mean_tps": 141.35,
+              "c1_code_peak_tps": 244.4,
+              "tau_mean": 5.48,
+              "c8_agg_tps": 359.25,
+              "prefill_8k_tps": 1957.7
+            },
+            "5.0bpw_df2_qat_nvfp4": {
+              "job_id": "job-afaa58fc2d",
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 21.26,
+              "c1_5domain_mean_tps": 136.61,
+              "c1_code_peak_tps": 249.4,
+              "tau_mean": 6.17,
+              "c8_agg_tps": 317.03,
+              "prefill_8k_tps": 1756.9,
+              "live_kl_n256_median": 0.00095,
+              "live_kl_n256_top1_pct": 89.06
+            },
+            "6.0bpw_df2_qat_nvfp4": {
+              "job_id": "job-615071adc8",
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 24.19,
+              "c1_5domain_mean_tps": 129.78,
+              "c1_code_peak_tps": 250.2,
+              "tau_mean": 5.66,
+              "c8_agg_tps": 316.12,
+              "prefill_8k_tps": 1728.4,
+              "live_kl_n256_median": 0.00085,
+              "live_kl_n256_top1_pct": 89.84
+            }
+          }
+        },
+        "dgx_spark_gb10_121gb": {
+          "arch": "sm_121a",
+          "sms": 48,
+          "uma_gib": 121.69,
+          "peak_bw_gbs": 273,
+          "stream_bw_gbs": 248.7,
+          "pareto_3_to_6bpw_66c916c9": {
+            "3.0bpw_plain_c8": {"loaded_gib": 12.4, "c1_tps": 19.43, "c8_agg_sum_tps": "131.08 / 143.10", "prefill_2k_8k_tps": "1234.1 / 1179.6", "live_kl_n256_median": 0.00347, "top1_pct": 87.11},
+            "3.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 14.3, "spec_chat_mean_med_peak_tps": "54.43 / 50.31 / 92.04", "ms_per_round": 66.77, "c8_agg_sum_tps": "138.13 / 166.26", "prefill_2k_8k_tps": "1205.3 / 1164.8"},
+            "4.0bpw_plain_c32": {"loaded_gib": 15.3, "c1_tps": 16.01, "c8_agg_sum_tps": "108.80 / 118.17", "c16_agg_sum_tps": "208.31 / 223.12", "c32_agg_sum_tps": "344.44 / 382.99", "prefill_2k_8k_32k_tps": "1085.6 / 1039.2 / 1007.6", "live_kl_n256_median": 0.00169, "top1_pct": 89.45},
+            "4.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 17.2, "spec_chat_mean_med_peak_tps": "45.50 / 47.36 / 59.07", "ms_per_round": 77.85, "c8_agg_sum_tps": "123.25 / 150.30", "prefill_2k_8k_32k_tps": "1032.4 / 1002.8 / 988.7"},
+            "4.0bpw_df2_qat_nvfp4_c8_9bridge": {"core_id": "gb10-tp1-202612190253", "drafter_format": "qat_w4a16_nvfp4", "spec_chat_mean_med_peak_tps": "50.50 / 57.08 / 64.71", "tau_mean_med": "3.95 / 4.45", "ms_per_round": 78.02, "c8_agg_sum_tps": "122.41 / 147.60", "prefill_8k_tps": 1006.8},
+            "5.0bpw_plain_c8": {"loaded_gib": 18.3, "c1_tps": 13.19, "c8_agg_sum_tps": "91.12 / 98.65", "prefill_2k_8k_tps": "945.4 / 940.4", "live_kl_n256_median": 0.00076, "top1_pct": 90.23},
+            "5.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 20.1, "spec_chat_mean_med_peak_tps": "44.56 / 46.47 / 66.24", "ms_per_round": 90.37, "c8_agg_sum_tps": "108.13 / 138.21", "prefill_2k_8k_tps": "937.3 / 935.7"},
+            "6.0bpw_plain_c8": {"loaded_gib": 21.2, "c1_tps": 11.33, "c8_agg_sum_tps": "78.85 / 85.08", "prefill_2k_8k_tps": "838.7 / 828.0", "live_kl_n256_median": 0.00068, "top1_pct": 89.45},
+            "6.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 23.1, "spec_chat_mean_med_peak_tps": "36.43 / 38.31 / 48.34", "ms_per_round": 102.26, "c8_agg_sum_tps": "94.03 / 117.35", "prefill_2k_8k_tps": "829.6 / 830.8"}
+          },
+          "full_52layer_fused_0aeccef7": {
+            "plain_4.0bpw_c32": {
+              "core_id": "gb10-tp1-202612190621",
+              "c1_code_short_tps": 15.94,
+              "c4_tps": 59.13,
+              "c8_tps": 110.7,
+              "c16_tps": 191.24,
+              "c32_tps": 303.26,
+              "prefill_2k_tps": 1103.2,
+              "prefill_8k_tps": 1088.3,
+              "prefill_32k_tps": 1041.1,
+              "live_kl_n128_mean": 0.02486,
+              "top1_pct": 98.44
+            },
+            "df2_qat_nvfp4_4.0bpw_c32": {
+              "core_id": "gb10-tp1-202612190700",
+              "drafter_format": "qat_w4a16_nvfp4",
+              "c1_code_short_tps": 99.88,
+              "c1_code_short_tau": 7.05,
+              "c1_code_long4k_tps": 91.18,
+              "c1_code_long4k_tau": 7.25,
+              "c1_chat_code_tps": 47.54,
+              "c1_prose_short_tps": 49.75,
+              "c1_conv_short_tps": 43.18,
+              "c4_tps": 109.96,
+              "c8_tps": 145.11,
+              "c16_tps": 165.1,
+              "c32_tps": 293.35,
+              "prefill_2k_tps": 1100.3,
+              "prefill_8k_tps": 1087.0,
+              "prefill_32k_tps": 1021.2,
+              "live_kl_n128_mean": 0.02486,
+              "top1_pct": 98.44
+            }
+          }
+        }
+      }
     }
   }
 }

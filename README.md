@@ -13,23 +13,82 @@
 
 # Muse-Glimmer-1.5-30B EXL3 on Hyperflare
 
-Run Meta Superintelligence Labs' **[`meta-models/Muse-Glimmer-1.5-30B`](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B)** (29.78B dense hybrid SWA-2048/Global NoPE multimodal transformer, 1M max context, DFlash-2 speculative decoding) locally on **NVIDIA Blackwell (`sm_120` / `sm_121`)** using **[NVIDIA Hyperflare](https://github.com/NVIDIA/hyperflare-inference)** and our **[`aktor-lab/hyperflare-recipes`](https://github.com/aktor-lab/hyperflare-recipes)** dense EXL3 recipe (`feat/muse-glimmer-1p5-exl3-unified` @ `e1253fde`).
-
-All 5 EXL3 target rungs (`6.0 / 5.0 / 4.0 / 3.5 / 3.0 bpw`, `-cb mul1 -hb 6 -eb 16 -vb 16`) and all 3 calibrated EXL3 DFlash-2 drafters (`4.0bpw-mixed`, `5.0bpw`, `6.0bpw`) are **live on Hugging Face** in the **[EXL3 collection](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d)**. EXL3 weights execute zero-copy through native `b12x.gemm.trellis_linear` Blackwell kernels with zero runtime `exllamav3_ext` dependency, preserving all **`809/809` BF16 ViT-G/14 vision tensors** untouched on disk.
-
-> [!IMPORTANT]
-> **Hardware & Prerequisites:** Requires **NVIDIA Blackwell (`sm_120` / `sm_121`)**, **CUDA 13.0+**, **Python 3.12 (`uv`)**, **Rust toolchain** (for the Helios `flare` CLI), and **`>= 25 GB` free disk** per EXL3 checkpoint (`>= 32 GB` recommended with DFlash-2 assistant). Pre-Blackwell GPUs are unsupported.
+Run Meta Superintelligence Labs' **[`meta-models/Muse-Glimmer-1.5-30B`](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B)** (29.78B dense hybrid multimodal model with 1M context and DFlash-2 speculative decoding) locally using our quantized EXL3 weights and native Blackwell kernels in **[NVIDIA Hyperflare](https://github.com/NVIDIA/hyperflare-inference)**. Requires an **NVIDIA Blackwell GPU** (RTX 50-series, RTX PRO, or DGX Spark; `sm_120` / `sm_121`), **CUDA 13.0+**, **Python 3.12 (`uv`)**, **Rust** (`cargo`), and `>= 25 GB` free disk per checkpoint (`>= 32 GB` recommended with a DFlash-2 assistant).
 
 ---
 
-## Realistic `c=1` Headline Throughput (`4.0 bpw` + DFlash-2, FP8 KV)
+## Quick Start: Install & Run in 3 Steps
 
-All headline single-stream numbers lead with **realistic multi-domain chat averages/medians**, not synthetic short or repeated-text peaks:
+### Pick Your Weight (Which Rung Fits My GPU?)
+
+- **16 GB GPU (RTX 5060 Ti / 5070 Ti / 5080):** `3.0 bpw` (`--no-vision`, `13.79 GiB` VRAM)
+- **24-32 GB GPU (RTX 5090 / RTX PRO 4500):** `4.0 bpw` (`18.8 GiB` on disk, recommended default) or `3.5 bpw` (`17.3 GiB`)
+- **96 GB Workstation (RTX PRO 6000) or 121 GiB DGX Spark:** `4.0 bpw` (fastest) or `5.0 / 6.0 bpw` (near-lossless)
+- **Browse all checkpoints & drafters:** **[Hugging Face EXL3 Collection](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d)** (all 5 targets + 3 calibrated EXL3 drafters)
+
+### Option A: 3-Step Copy-Paste Install
+
+```bash
+# Step 1: Clone pinned recipe branch and build native Rust Helios `flare` CLI
+git clone --branch feat/muse-glimmer-1p5-exl3-unified https://github.com/aktor-lab/hyperflare-recipes.git
+cd hyperflare-recipes && git checkout e1253fde && uv sync && cd ..
+
+git clone https://github.com/NVIDIA/hyperflare-inference.git
+cd hyperflare-inference && git checkout --detach fa06ae29d && cargo build --release -p flare-cli && cd ..
+
+# Step 2: Download 4.0 bpw EXL3 target weights (+ optional fast DFlash-2 assistant)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw
+
+# Optional (recommended on 24+ GB GPUs & DGX Spark): official QAT NVFP4 DFlash-2 assistant (1.87 GB)
+hf download meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw/assistant
+```
+
+**Step 3: Export & serve** (choose fast DFlash-2 mode or plain mode):
+
+```bash
+# Fast DFlash-2 mode (--mtp-draft-tokens 15, recommended for 24+ GB GPUs & DGX Spark)
+uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
+  --gpus 0 --mtp-draft-tokens 15 --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
+./hyperflare-inference/target/release/flare run ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --port 8000
+```
+
+```bash
+# Plain mode (--no-mtp, smallest VRAM; for 16 GB cards use 3.0bpw and add --no-vision)
+uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
+  --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
+./hyperflare-inference/target/release/flare run ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --port 8000
+```
+
+Quick sanity check once the server is up: `curl -s http://127.0.0.1:8000/v1/models`
+
+*(Need BF16 KV exact parity checks, multi-GPU TP2/TP4 sharding, or the BF16 `online_mxfp8` assistant? See **[`docs/MANUAL_INSTALL.md`](docs/MANUAL_INSTALL.md)**.)*
+
+### Option B: 1-Prompt Coding Agent Install
+
+Paste this into **Claude Code, Codex, Cursor, Antigravity, or OpenCode**:
+
+```text
+Set up and run Muse-Glimmer-1.5-30B EXL3 on Hyperflare locally using https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.
+Follow AGENTS.md and ENGINE_PIN.json strictly: check GPU compute_cap (>=12.0), CUDA (>=13.0), Python 3.12, and free disk (>=25 GB) first;
+never modify drivers/CUDA or run sudo without asking; clone aktor-lab/hyperflare-recipes@feat/muse-glimmer-1p5-exl3-unified and verify commit e1253fde;
+clone NVIDIA/hyperflare-inference@fa06ae29d and build flare-cli; export and serve the chosen EXL3 checkpoint via ignition export + flare run;
+smoke test /v1/models and /v1/chat/completions; then run aktor-verify against the live server and report the receipt.png path and verified numbers.
+```
+
+---
+
+## Verified Speeds at a Glance
+
+Realistic multi-domain `c=1` throughput (`4.0 bpw` + DFlash-2, FP8 KV; not synthetic short or repeated-text peaks):
 
 - **RTX PRO 6000 96 GB (`sm_120a`, QAT `W4A16_NVFP4`):** **`274.6 tok/s`** 5-domain mean (`tau=4.55`, `16.52 ms/r`) · `1,127 tok/s` plain `c=64` · `5,069 tok/s` `2K` prefill (`4,255` at `64K`).
 - **RTX 5090 32 GB (`sm_120a`, `online_mxfp8`, `job-498068c680`):** **`211.9 tok/s`** 4-prompt mean (`259.7` code / `164.1` prose, `18.01 ms/r`) · `692 tok/s` plain `c=32` · `3,380 tok/s` `2K` prefill.
 - **RTX PRO 4500 32 GB (`sm_120a`, QAT `W4A16_NVFP4`):** **`186.8 tok/s`** 5-domain mean (`tau=6.47`, `33.33 ms/r`) · `491 tok/s` plain `c=32` · `1,949 tok/s` `8K` prefill (plus `3.0 bpw --no-vision` passing the `< 14.5 GiB` 16 GB gate at **`13.793 GiB`**).
 - **DGX Spark GB10 121 GiB (`sm_121a`, QAT `W4A16_NVFP4`):** **`57.1 tok/s` median / `50.5 tok/s` mean** (9-bridge `c=8`, `78.02 ms/r`; 10-bridge `47.4` med / `45.5` mean, `77.85 ms/r`) · `344 agg / 383 sum tok/s` plain `c=32` · `1,103 tok/s` `2K` prefill.
+
+See the full 4-GPU 3-axis benchmark matrix below and **[`BENCHMARKS.md`](BENCHMARKS.md)** for complete fidelity receipts and VRAM budgets.
 
 ---
 
@@ -73,6 +132,8 @@ All numbers below were measured end-to-end on native Rust `flare run` (Helios ru
 
 Collection: **[`aktor-lab/muse-glimmer-15-30b-exl3`](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d)**
 
+All 5 EXL3 target rungs (`6.0 / 5.0 / 4.0 / 3.5 / 3.0 bpw`, `-cb mul1 -hb 6 -eb 16 -vb 16`) for the 29.78B dense hybrid SWA-2048/Global NoPE multimodal transformer (`1M` max context) and all 3 calibrated EXL3 DFlash-2 drafters (`4.0bpw-mixed`, `5.0bpw`, `6.0bpw`) are **live on Hugging Face**. Under our **[`aktor-lab/hyperflare-recipes`](https://github.com/aktor-lab/hyperflare-recipes)** recipe (`feat/muse-glimmer-1p5-exl3-unified` @ `e1253fde`), EXL3 weights execute zero-copy through native `b12x.gemm.trellis_linear` Blackwell kernels (`sm_120` / `sm_121`; pre-Blackwell GPUs unsupported) with zero runtime `exllamav3_ext` dependency, preserving all **`809/809` BF16 ViT-G/14 vision tensors** untouched on disk.
+
 ### EXL3 Target Rungs (`-cb mul1 -hb 6 -eb 16 -vb 16`, `130,956` Held-Out Positions vs BF16)
 
 | Rung | Hugging Face Repo | Commit SHA | Text / On-Disk | Mean KL (Med) | Top-1 Match | PPL Delta | Vision BF16 |
@@ -96,38 +157,6 @@ Collection: **[`aktor-lab/muse-glimmer-15-30b-exl3`](https://huggingface.co/coll
 
 > [!NOTE]
 > **ExLlamaV3 serving note (`exllamav3/architecture/dflash2.py:_resolve_target`):** `DFlash2Model._resolve_target` only sets `embed_modules=2` inside the looped-target branch (`if visits:`). Because `MuseGlimmerTextModel` is non-looped (`visits is None`) yet places `embed_norm` (`RMSNorm`) at `modules[1]`, attaching `DFlash2Model` in ExLlamaV3 skips `embed_norm` unless `_resolve_target` adds a non-looped check setting `embed_modules=2`.
-
----
-
-## Quick Start
-
-### Option 1: 3-Step Manual Install & Run
-
-```bash
-# 1. Clone pinned recipe branch and install ignition + Helios flare CLI
-git clone --branch feat/muse-glimmer-1p5-exl3-unified https://github.com/aktor-lab/hyperflare-recipes && cd hyperflare-recipes && git checkout e1253fde && uv sync
-
-# 2. Download any verified EXL3 checkpoint (e.g., 4.0 bpw)
-hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw
-
-# 3. Export native Helios core and start the local OpenAI-compatible server (port 8000)
-uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
-flare run ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --port 8000
-```
-
-### Option 2: Install with Your Coding Agent (Copy-Paste Prompt)
-
-Paste this into **Claude Code, Codex, Cursor, Antigravity, or OpenCode**:
-
-```text
-Set up and run Muse-Glimmer-1.5-30B EXL3 on Hyperflare locally using https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.
-Follow AGENTS.md and ENGINE_PIN.json strictly: check GPU compute_cap (>=12.0), CUDA (>=13.0), Python 3.12, and free disk (>=25 GB) first;
-never modify drivers/CUDA or run sudo without asking; clone aktor-lab/hyperflare-recipes@feat/muse-glimmer-1p5-exl3-unified and verify commit e1253fde;
-export and serve the chosen EXL3 checkpoint via ignition export + flare run; smoke test /v1/models and /v1/chat/completions;
-then run aktor-verify against the live server and report the receipt.png path and verified numbers.
-```
-
-*(Need step-by-step Rust `flare` CLI build commands, BF16 KV exact checks, TP2/TP4 sharding, or DFlash-2 flags? See **[`docs/MANUAL_INSTALL.md`](docs/MANUAL_INSTALL.md)**.)*
 
 ---
 

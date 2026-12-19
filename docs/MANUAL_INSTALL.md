@@ -26,7 +26,7 @@ Verify every checkout against [`ENGINE_PIN.json`](../ENGINE_PIN.json):
 # 1. Clone pinned hyperflare-recipes branch with native dense EXL3 trellis_linear + unified 19-kernel muse_glimmer recipe
 git clone --branch feat/muse-glimmer-1p5-exl3-unified https://github.com/aktor-lab/hyperflare-recipes.git
 cd hyperflare-recipes
-git rev-parse HEAD   # must print e1253fde7a158966139f86a6173ff5d2740b3d1f
+git rev-parse HEAD   # must print 4faae971eda6077eaee77580416a987997c7a0aa
 uv sync              # installs ignition[prepare], flashinfer/b12x, and torch cu132
 
 # 2. Clone and build the native Rust Helios CLI (flare)

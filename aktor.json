@@ -15,7 +15,7 @@
   ],
   "engine": {
     "name": "Hyperflare",
-    "version": "e1253fde"
+    "version": "4faae971"
   },
   "quant": {
     "name": "EXL3-mul1",
@@ -27,28 +27,28 @@
       "match": "RTX PRO 6000",
       "engine": {
         "name": "Hyperflare",
-        "version": "e1253fde"
+        "version": "4faae971"
       }
     },
     {
       "match": "RTX 5090",
       "engine": {
         "name": "Hyperflare",
-        "version": "e1253fde"
+        "version": "4faae971"
       }
     },
     {
       "match": "RTX PRO 4500",
       "engine": {
         "name": "Hyperflare",
-        "version": "e1253fde"
+        "version": "4faae971"
       }
     },
     {
       "match": "GB10",
       "engine": {
         "name": "Hyperflare",
-        "version": "e1253fde"
+        "version": "4faae971"
       }
     }
   ]

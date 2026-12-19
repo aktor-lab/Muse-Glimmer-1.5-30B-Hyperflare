@@ -97,6 +97,7 @@ fi
 
 printf '\n== 2. Profile: RTX PRO 6000 (97887 MiB, sm_120, x86_64) ==\n'
 OUT="$(run_dry "NVIDIA RTX PRO 6000 Blackwell Workstation Edition,97887,12.0" "x86_64")"
+assert_contains "pinned recipes commit 4faae971" "$OUT" "4faae971"
 assert_contains "PRO 6000 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
 assert_contains "PRO 6000 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
 assert_contains "PRO 6000 context 1048576" "$OUT" "--context 1048576"

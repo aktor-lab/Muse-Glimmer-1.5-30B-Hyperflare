@@ -7,8 +7,8 @@ set -euo pipefail
 
 RECIPES_REPO="https://github.com/aktor-lab/hyperflare-recipes.git"
 RECIPES_BRANCH="feat/muse-glimmer-1p5-exl3-unified"
-RECIPES_COMMIT="e1253fde7a158966139f86a6173ff5d2740b3d1f"
-RECIPES_SHORT="e1253fde"
+RECIPES_COMMIT="4faae971eda6077eaee77580416a987997c7a0aa"
+RECIPES_SHORT="4faae971"
 
 RUNTIME_REPO="https://github.com/NVIDIA/hyperflare-inference.git"
 RUNTIME_COMMIT="fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da"

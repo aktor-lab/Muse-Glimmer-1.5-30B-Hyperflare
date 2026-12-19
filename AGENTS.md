@@ -17,7 +17,7 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 ## 2. Check out the pinned Hyperflare stack
 
 - `ENGINE_PIN.json` is the single source of truth for commit pins:
-  - Recipes: `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` commit `e1253fde7a158966139f86a6173ff5d2740b3d1f` (short `e1253fde`, base `98b523e7e895301ee818f5cd4db6949596aab555` / `98b523e7`).
+  - Recipes: `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` commit `4faae971eda6077eaee77580416a987997c7a0aa` (short `4faae971`, base `98b523e7e895301ee818f5cd4db6949596aab555` / `98b523e7`).
   - Runtime: `NVIDIA/hyperflare-inference` branch `main` commit `fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da` (short `fa06ae29d`, benchmark runtime `95002af7`).
 - Confirm `git rev-parse HEAD` matches the pin before exporting or benchmarking. Stop on mismatch.
 - Sync the Python 3.12 environment (`uv sync`) inside `hyperflare-recipes` and build `flare` (`cargo build --release -p flare-cli`) inside `hyperflare-inference`.

@@ -32,7 +32,7 @@ Data-free EXL3 `mul1` (`out_scales_always`, `12` images / `768` scored positions
 
 ## 4. Verified 4-GPU Live Hyperflare 3-Axis Receipts (`flare run`, FP8 KV)
 
-Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified` @ `e1253fde`, base `98b523e7`). Runtime: `NVIDIA/hyperflare-inference` (`main` @ `fa06ae29d`, benchmark runtime `95002af7`).
+Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified` @ `4faae971`, base `98b523e7`). Runtime: `NVIDIA/hyperflare-inference` (`main` @ `fa06ae29d`, benchmark runtime `95002af7`).
 
 - **RTX PRO 6000 96 GB (`sm_120a`, 188 SMs, 1,792 GB/s):**
   - `job-ea347979c8` (`4.0 bpw` Plain): `75.41 tok/s` 5-domain mean (`13.26 ms`), `c=64` **`1,127.32 tok/s`**, `2K/8K/32K/64K` prefill `4,923.6 / 4,825.8 / 4,538.8 / 4,255.2 tok/s`, live KL `n=128` `0.01968` (`96.88%` top-1).
@@ -47,8 +47,10 @@ Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-
 - **RTX PRO 4500 32 GB (`sm_120a`, 82 SMs, 896 GB/s):**
   - `job-5c0d1945ef` (`3.0 bpw` Plain `--no-vision`, 16 GB gate): **`13.793 GiB` peak PID VRAM (PASS `< 14.5 GiB`)**, `50.93 tok/s` stream, `c=4` `169.95 tok/s`, `2K/8K/32K` prefill `1,998.5 / 2,042.9 / 1,997.9 tok/s`, live KL `n=256` med `0.00383` (`87.11%` top-1).
   - `job-83770d8bfb` (`3.5 bpw` + QAT `W4A16_NVFP4`): `153.06 tok/s` 5-dom mean (`tau=5.85`), `c=8` `325.06 tok/s`, med KL `0.00270` (`88.67%` top-1).
-  - `job-48eb25f710` (`4.0 bpw` Plain): `44.13 tok/s` stream, `c=32` **`490.60 tok/s`**, med KL `0.00181` (`89.84%` top-1).
-  - `job-472de85bae` (`4.0 bpw` + QAT `W4A16_NVFP4`): **`186.80 tok/s`** 5-dom mean (`tau=6.47`, `33.33 ms/r` / `30.31` steady), `c=16` **`392.06 tok/s`**.
+  - `4.0 bpw` Plain (locked 5-dom): `48.46 tok/s` mean (`48.53` med, `20.64 ms/r`), `c=8` `253.96` / `c=16` `374.58`, `1,925,120` KV tokens, `609/609` prefix hits, `n=128` med KL `0.00218` (`98.44%` top-1).
+  - `4.0 bpw` + QAT `W4A16_NVFP4` (`d=15`, locked 5-dom): **`156.82 tok/s`** mean / `171.51` med (`3.24x`, `tau=4.306`, `27.36 ms/r`), `c=8` `335.15` / `c=16` **`437.16`**, `1,581,056` KV tokens, `609/609` prefix hits (exact same locked 5-dom suite as PRO 6000 `274.60 tok/s` / `16.52 ms/r`).
+  - `job-48eb25f710` (`4.0 bpw` Plain, prior suite): `44.13 tok/s` stream, `c=32` **`490.60 tok/s`**, med KL `0.00181` (`89.84%` top-1).
+  - `job-472de85bae` (`4.0 bpw` + QAT `W4A16_NVFP4`, prior suite): `186.80 tok/s` 5-dom mean (`tau=6.47`, `33.33 ms/r` / `30.31` steady), `c=16` `392.06 tok/s`.
   - `job-2769e6a5df` (`4.0 bpw` + `online_mxfp8`): `141.35 tok/s` 5-dom mean (`tau=5.48`), `c=8` `359.25 tok/s`.
   - `job-afaa58fc2d` (`5.0 bpw` + QAT `W4A16_NVFP4`): `136.61 tok/s` 5-dom mean (`tau=6.17`), `c=8` `317.03 tok/s`, med KL `0.00095` (`89.06%` top-1).
   - `job-615071adc8` (`6.0 bpw` + QAT `W4A16_NVFP4`): `129.78 tok/s` 5-dom mean (`tau=5.66`), `c=8` `316.12 tok/s`, med KL `0.00085` (`89.84%` top-1).
@@ -56,4 +58,4 @@ Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-
   - `66c916c9` Pareto (`3.0 / 4.0 / 5.0 / 6.0 bpw`, Plain + QAT `W4A16_NVFP4`): `4.0 bpw` 9-bridge (`gb10-tp1-202612190253`) `57.08` med / `50.50` mean (`78.02 ms/r`); 10-bridge `47.36` med / `45.50` mean (`77.85 ms/r`); Plain `c=32` `344.44 agg / 382.99 sum tok/s`; `n=256` med KL `0.00347 / 0.00169 / 0.00076 / 0.00068`.
   - `0aeccef7` (`4.0 bpw` Full 52-Layer Fused, `gb10-tp1-202612190621` / `gb10-tp1-202612190700`): Plain `15.94` (`c=32` `303.26`), DF2 `code_short` `99.88` (`tau=7.05`), `code_long4k` `91.18`, `2K/8K/32K` prefill **`1,103.2 / 1,088.3 / 1,041.1 tok/s`**, matched `n=128` live KL `0.02486` (`98.44%` top-1).
 
-*Pending live `aktor-verify` CLI seal: `aktor.json` stays `"status": "STAGING"` until `aktor-verify` seals a live `receipt.json` + `receipt.png` against `e1253fde`. Unverified probes or runs without independent checks must not be committed here.*
+*Pending live `aktor-verify` CLI seal: `aktor.json` stays `"status": "STAGING"` until `aktor-verify` seals a live `receipt.json` + `receipt.png` against `4faae971`. Unverified probes or runs without independent checks must not be committed here.*

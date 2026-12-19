@@ -105,12 +105,14 @@
         "on_disk_gib": 21.69
       },
       "6.0bpw": {
-        "status": "in_progress",
+        "status": "fidelity_verified_upload_pending",
         "codebook": "mul1",
         "bits": 6.0,
         "head_bits": 6,
         "embed_bits": 16,
         "vision_bits": 16,
+        "vision_bf16_exact_tensors": "809/809",
+        "vram_gib": 18.65,
         "text_bytes": 22587701636,
         "text_gib": 21.04,
         "on_disk_gib": 24.62
@@ -127,12 +129,14 @@
         "on_disk_gib": 17.29
       },
       "3.0bpw": {
-        "status": "in_progress",
+        "status": "fidelity_verified_upload_pending",
         "codebook": "mul1",
         "bits": 3.0,
         "head_bits": 6,
         "embed_bits": 16,
         "vision_bits": 16,
+        "vision_bf16_exact_tensors": "809/809",
+        "vram_gib": 9.83,
         "text_bytes": 13151304068,
         "text_gib": 12.25,
         "on_disk_gib": 15.83
@@ -142,15 +146,15 @@
   "receipts": {
     "banner": {
       "hero_stat": "EXL3 Verified",
-      "hero_pill": "4.0 & 5.0 bpw · DFlash-2",
+      "hero_pill": "3.0-6.0 bpw · DFlash-2",
       "cards": [
+        {
+          "headline": "KL 0.0041",
+          "subline": "6.0 bpw · 98.54% top-1"
+        },
         {
           "headline": "KL 0.0265",
           "subline": "4.0 bpw · 95.39% top-1"
-        },
-        {
-          "headline": "KL 0.0139",
-          "subline": "5.0 bpw · 96.80% top-1"
         },
         {
           "headline": "BF16 Vision",
@@ -200,6 +204,18 @@
         "peak_reserved_gib": 21.23,
         "load_s": 1.08,
         "score_s": 33.63,
+        "vision_bf16_exact": "809/809"
+      },
+      "exl3_6.0bpw": {
+        "mean_kl": 0.0041,
+        "top1_pct": 98.54,
+        "vram_gib": 18.65,
+        "vision_bf16_exact": "809/809"
+      },
+      "exl3_3.0bpw": {
+        "mean_kl": 0.0662,
+        "top1_pct": 92.19,
+        "vram_gib": 9.83,
         "vision_bf16_exact": "809/809"
       }
     },

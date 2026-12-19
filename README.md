@@ -62,14 +62,14 @@ EXL3 held-out fidelity is measured teacher-forced (`batch=1`) against the unquan
 |---|---|---|---|---|---|
 | **`4.0 bpw`** | RTX 5090, PRO 4500/6000, DGX Spark (24–121 GB) | `15.18` / `18.76 GiB` | **`0.0265`** (med `0.0024`) | **`95.39%`** / `+0.06%` | Fidelity verified · live `tok/s` **in progress** ([`BENCHMARKS.md`](BENCHMARKS.md)) |
 | **`5.0 bpw`** | RTX 5090, PRO 4500/6000, DGX Spark (32–121 GB) | `18.11` / `21.69 GiB` | **`0.0139`** (med `0.0009`) | **`96.80%`** / `-0.15%` | Fidelity verified · live `tok/s` **in progress** ([`BENCHMARKS.md`](BENCHMARKS.md)) |
-| **`6.0 bpw`** | PRO 6000 96 GB, RTX 5090 32 GB, DGX Spark 121 GB | `21.04` / `24.62 GiB` | *In progress* | *In progress* | Quant & live `tok/s` **in progress** |
-| **`3.5 bpw`** | 16–24 GB Consumer / Workstation (`mul1` half-rate) | `13.71` / `17.29 GiB` | *In progress* | *In progress* | Quant & live `tok/s` **in progress** |
-| **`3.0 bpw`** | RTX 5060 Ti / 5070 Ti / 5080 16 GB, 24 GB+ | `12.25` / `15.83 GiB` | *In progress* | *In progress* | Quant & live `tok/s` **in progress** |
+| **`6.0 bpw`** | PRO 6000 96 GB, RTX 5090 32 GB, DGX Spark 121 GB | `18.65 GiB` VRAM / `24.62 GiB` disk | **`0.0041`** | **`98.54%`** | Fidelity verified · live `tok/s` **in progress** |
+| **`3.5 bpw`** | 16-24 GB Consumer / Workstation (`mul1` half-rate) | `13.71` / `17.29 GiB` | *In progress* | *In progress* | Quant & live `tok/s` **in progress** |
+| **`3.0 bpw`** | RTX 5060 Ti / 5070 Ti / 5080 16 GB, 24 GB+ | `9.83 GiB` VRAM / `15.83 GiB` disk | **`0.0662`** | **`92.19%`** | Fidelity verified · live `tok/s` **in progress** |
 
 ### What Matters at a Glance
-- **Verified EXL3 fidelity (vs BF16 oracle):** `4.0 bpw` achieves `0.0265` mean KL (`95.39%` top-1, `8.4055` vs `8.4005` PPL, `+0.06%`); `5.0 bpw` halves KL to `0.0139` (`96.80%` top-1, `8.3880` vs `8.4005` PPL, `-0.15%`).
+- **Verified EXL3 fidelity (vs BF16 oracle):** `6.0 bpw` hits `0.0041` KL (`98.54%` top-1, `18.65 GiB` VRAM); `5.0 bpw` hits `0.0139` KL (`96.80%` top-1, `8.3880` vs `8.4005` PPL, `-0.15%`); `4.0 bpw` hits `0.0265` KL (`95.39%` top-1, `8.4055` vs `8.4005` PPL, `+0.06%`); `3.0 bpw` hits `0.0662` KL (`92.19%` top-1, `9.83 GiB` VRAM).
 - **Exact BF16 vision preservation (`-vb 16`):** All `809/809` ViT-G/14 vision tensors (`3.58 GiB`) stay byte-identical to BF16 on disk; Hyperflare text export validates `-vb 16` preservation and excludes vision bytes from text VRAM (`40 MiB` FP8 SWA-2048 state row, `832 KiB` FP8 global KV page at TP1).
-- **Honest status — zero unverified speeds:** Live Hyperflare `sm_120` (RTX PRO 6000, RTX 5090, RTX PRO 4500) and `sm_121` (DGX Spark GB10) `tok/s` receipts, DFlash-2 acceleration (`block_size=16`), and `6.0`/`3.5`/`3.0` bpw rungs are **in progress** — zero fabricated or extrapolated throughput numbers are listed.
+- **Honest status - zero unverified speeds:** Live Hyperflare `sm_120` (RTX PRO 6000, RTX 5090, RTX PRO 4500) and `sm_121` (DGX Spark GB10) `tok/s` receipts, DFlash-2 acceleration (`block_size=16`), and the `3.5` bpw rung are **in progress** - zero fabricated or extrapolated throughput numbers are listed.
 - **Full tables & methodology:** Per-domain KL breakdowns (`agentic`, `chat`, `code`, `long_context`, `long_context_4k`, `multilingual`, `stem`, `structured`), VRAM budgets, and DFlash-2 notes live in **[`BENCHMARKS.md`](BENCHMARKS.md)**.
 
 ---
@@ -96,7 +96,7 @@ uvx --from git+https://github.com/aktor-lab/aktor-verify@v0.1.6 aktor-verify \
 
 ## For Coding Agents & Automation
 
-- **Machine-readable pins & contracts:** **[`ENGINE_PIN.json`](ENGINE_PIN.json)** (engine/recipe commits, verified `4.0`/`5.0` bpw fidelity receipts, banner data) · **[`aktor.json`](aktor.json)** (`aktor-verify` manifest) · **[`AGENTS.md`](AGENTS.md)** (agent checklist).
+- **Machine-readable pins & contracts:** **[`ENGINE_PIN.json`](ENGINE_PIN.json)** (engine/recipe commits, verified `3.0`/`4.0`/`5.0`/`6.0` bpw fidelity receipts, banner data) · **[`aktor.json`](aktor.json)** (`aktor-verify` manifest) · **[`AGENTS.md`](AGENTS.md)** (agent checklist).
 
 | Hardware Class | Recipe Repo & Branch | Pinned Commit | CUDA Arch |
 |---|---|---|---|

@@ -7,7 +7,7 @@
   <a href="https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d"><img src="https://img.shields.io/badge/Hugging_Face-EXL3_Collection-FF4D00?style=for-the-badge&logo=huggingface&logoColor=white" alt="Hugging Face EXL3 Collection" /></a>
   <a href="https://x.com/AktorLab"><img src="https://img.shields.io/badge/@AktorLab-F4F4F6?style=for-the-badge&logo=x&logoColor=0A0A0C" alt="@AktorLab" /></a>
   <a href="https://x.com/lasse_ai"><img src="https://img.shields.io/badge/@lasse__ai-F4F4F6?style=for-the-badge&logo=x&logoColor=0A0A0C" alt="@lasse_ai" /></a>
-  <a href="https://x.com/niklaslenz__ai"><img src="https://img.shields.io/badge/@niklaslenz__ai-F4F4F6?style=for-the-badge&logo=x&logoColor=0A0A0C" alt="@niklaslenz_ai" /></a>
+  <a href="https://x.com/niklaslenz_ai"><img src="https://img.shields.io/badge/@niklaslenz__ai-F4F4F6?style=for-the-badge&logo=x&logoColor=0A0A0C" alt="@niklaslenz_ai" /></a>
   <a href="https://github.com/aktor-lab/aktor-verify"><img src="https://img.shields.io/badge/aktor--verify-Receipts-0A0A0C?style=for-the-badge" alt="aktor-verify" /></a>
 </div>
 
@@ -64,6 +64,7 @@ All numbers below were measured end-to-end on native Rust `flare run` (Helios ru
 - **Drafter format tradeoffs (`online_mxfp8` vs QAT `W4A16_NVFP4`):**
   - On bandwidth-bound **DGX Spark GB10** (`273 GB/s` LPDDR5X) and 82-SM **RTX PRO 4500** (`896 GB/s`), official QAT `W4A16_NVFP4` (`1.87 GB`) wins decisively across round latency, throughput, and VRAM headroom (`+32.2%` 5-domain mean on PRO 4500; `-5.3 ms/round` and `+13-17%` decode on GB10).
   - On **RTX 5090** (`1,792 GB/s`), `online_mxfp8` adds only `+0.63 ms/round` while boosting `tau` (`4.72` vs `3.67` on code), winning every workload. On **RTX PRO 6000**, QAT `W4A16_NVFP4` leads 5-domain mean (`274.60` vs `245.17`) and `c=16` (`961.52`), while `online_mxfp8` leads `c=8` (`795.68`) and `2K` prefill (`5,068.6`).
+- **Prompt-Suite & `ms/round` Apples-to-Apples Note:** Plain `c=1` on RTX PRO 6000 (`75.41 tok/s`, `13.26 ms`) and RTX 5090 (`74.42 tok/s`, `13.63 ms`) match within `1.3%` on their identical `1,792 GB/s` GDDR7 bus. For DFlash-2, per-round latency scales cleanly with hardware (`16.52 ms/r` PRO 6000, `17.38-18.01 ms/r` RTX 5090 before the unified `kv_pair` + `head_norm_rope_qk` kernels, `30.31-33.33 ms/r` PRO 4500 at `896 GB/s`, `78.02 ms/r` DGX Spark at `273 GB/s`), while headline `tok/s` differs across GPUs because each overnight run used a different prompt suite (`tau=4.55` PRO 6000 5-domain, `tau=3.82` RTX 5090 harder 2-code+2-prose suite, `tau=6.47` PRO 4500 easier 5-domain suite with `code_quicksort` `tau=12.70`).
 - **DFlash-2 logit scaling fix:** Omitted `output_multiplier` and `final_logit_softcapping` fields in `dflash_config` now default to `1.0` and `None` instead of inheriting the target model's `0.196116` multiplier and `20.0` softcap, fixing a `5.10x` logit shrink and unlocking full DFlash-2 acceptance across all four GPUs.
 
 ---

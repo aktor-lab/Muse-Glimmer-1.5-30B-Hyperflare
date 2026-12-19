@@ -2,19 +2,58 @@
 
 Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)**.
 
-Sanitized verification receipts and benchmark reports for `Muse-Glimmer-1.5-30B` EXL3 on NVIDIA Hyperflare (`sm_120` / `sm_121`). Local paths, hostnames, and internal worktree names are never committed here; all published numbers match their raw measurement logs verbatim.
+Sanitized verification receipts and benchmark reports for `Muse-Glimmer-1.5-30B` EXL3 on NVIDIA Hyperflare (`sm_120` / `sm_121`). Local paths, hostnames, and internal worktree names are never committed here; all published numbers match their raw measurement logs verbatim and mirror [`ENGINE_PIN.json`](../ENGINE_PIN.json) and [`BENCHMARKS.md`](../BENCHMARKS.md).
 
-## Verified Fidelity Receipts (Recorded in `ENGINE_PIN.json` & `BENCHMARKS.md`)
+## 1. Verified 5-Rung EXL3 Fidelity Receipts (vs BF16 Oracle)
 
-- **EXL3 `4.0 bpw` vs BF16 Oracle** (`eval_sha256: 0352066c28883a206c19041e93ae6724142ea1bb455bf060f26d23ae3001e374`, `116` held-out rows / `130,956` scored positions, `batch=1`):
-  - Mean KL **`0.02650`** (median `0.00235`, p95 `0.06726`, p99 `0.45925`), Top-1 **`95.39%`**, PPL `8.4055` vs `8.4005` (`+0.06%`), peak reserved `18.46 GiB`, **`809/809` BF16 vision tensors exact (`-vb 16`)**.
-- **EXL3 `5.0 bpw` vs BF16 Oracle** (identical eval pack & protocol):
-  - Mean KL **`0.01395`** (median `0.00088`, p95 `0.02684`, p99 `0.21913`), Top-1 **`96.80%`**, PPL `8.3880` vs `8.4005` (`-0.15%`), peak reserved `21.23 GiB`, **`809/809` BF16 vision tensors exact (`-vb 16`)**.
+Protocol: teacher-forced top-64+tail KL (`batch=1`, `116` held-out rows, `130,956` scored positions across `8` domains, `eval_sha256: 0352066c28883a206c19041e93ae6724142ea1bb455bf060f26d23ae3001e374`, `ExLlamaV3 v1.7.4`, `-cb mul1 -hb 6 -vb 16 -eb 16`). All 5 rungs preserve **`809/809` BF16 ViT-G/14 vision tensors exact**.
 
-## Pending Live Hyperflare Receipts
+- **`6.0 bpw`** (`d76a6c89461b`, `21.04 GiB` text / `24.62 GiB` disk): Mean KL **`0.00412`** (median `0.00018`, p95 `0.00514`, p99 `0.04417`), Top-1 **`98.54%`**, PPL `8.4079` vs `8.4005` (`+0.09%`), peak reserved `24.26 GiB`, `3/3` greedy smoke exact vs BF16.
+- **`5.0 bpw`** (`a2dae4b83b2f`, `18.11 GiB` text / `21.69 GiB` disk): Mean KL **`0.01395`** (median `0.00088`, p95 `0.02684`, p99 `0.21913`), Top-1 **`96.80%`**, PPL `8.3880` vs `8.4005` (`-0.15%`), peak reserved `21.23 GiB`.
+- **`4.0 bpw`** (`021284514156`, `15.18 GiB` text / `18.76 GiB` disk): Mean KL **`0.02650`** (median `0.00235`, p95 `0.06726`, p99 `0.45925`), Top-1 **`95.39%`**, PPL `8.4055` vs `8.4005` (`+0.06%`), peak reserved `18.46 GiB`.
+- **`3.5 bpw`** (`5386e440923c`, `13.71 GiB` text / `17.29 GiB` disk): Mean KL `0.04128` (median `0.00439`, p95 `0.12675`, p99 `0.73932`), Top-1 `93.79%`, PPL `8.4763` vs `8.4005` (`+0.90%`), peak reserved `16.88 GiB`.
+- **`3.0 bpw`** (`1b5f2e4dc539`, `12.25 GiB` text / `15.83 GiB` disk): Mean KL `0.06623` (median `0.00862`, p95 `0.22016`, p99 `1.20834`), Top-1 `92.19%`, PPL `8.5865` vs `8.4005` (`+2.21%`), peak reserved `15.41 GiB`.
 
-- `sm_120` (RTX PRO 6000 96 GB, RTX 5090 32 GB, RTX PRO 4500 32 GB, 16 GB Blackwell) warm-server plain & DFlash-2 throughput, TTFT, and logit parity receipts.
-- `sm_121` (DGX Spark GB10 121 GiB) warm-server plain & DFlash-2 throughput, TTFT, and logit parity receipts.
-- `6.0 bpw`, native half-rate `3.5 bpw`, and `3.0 bpw` EXL3 fidelity + vision-preservation receipts.
+## 2. Calibrated EXL3 DFlash-2 Drafter Receipts (32-Prompt ExLlamaV3 Gate)
 
-Unverified probes or runs without independent checks must not be committed here.
+Target: `Muse-Glimmer-1.5-30B-EXL3-4.0bpw` (`32` prompts, `max_new_tokens=256`, `7,481` new tokens; plain `84.81 tok/s`; BF16 master `f8417c127ef8` `5.1636 GiB`: `119.93 tok/s`, `1.414x`, `tau=2.8124`, `12.08%` acc, `26/32` greedy parity).
+
+- **`4.0bpw-mixed`** (`8412b274ab5d`, `1.5903 GiB`): **`139.21 tok/s`** (**`1.641x`**), **`tau=2.8326`** (`+0.0202` vs BF16), `12.22%` acc, `26/32` greedy parity.
+- **`5.0bpw`** (`a7da707305d9`, `1.8918 GiB`): `138.18 tok/s` (`1.629x`), `tau=2.8209` (`+0.0085` vs BF16), `12.14%` acc, `26/32` greedy parity.
+- **`6.0bpw`** (`69084cda25ea`, `2.1893 GiB`): `134.02 tok/s` (`1.580x`), `tau=2.8113` (`-0.0011` vs BF16), `12.08%` acc, `26/32` greedy parity.
+
+## 3. Vision Quantization Study (`-vb 6 / 5 / 4`, `job-a8a959143d`)
+
+Data-free EXL3 `mul1` (`out_scales_always`, `12` images / `768` scored positions) vs BF16 ViT-G/14 reference (`809` tensors, `3.5797 GiB` disk / `3.6935 GiB` VRAM).
+
+- **`-vb 6`:** `1.4315 GiB` disk / `1.5051 GiB` VRAM (`300` quantized, `509` BF16), mean KL `0.08916` (med `0.00489`, p95 `0.22825`), `93.36%` top-1, cosine mean `0.9872`, SQNR `16.27 dB`, `0/12` greedy 64-tok exact; `3.0 bpw + -vb 6 = 13.6799 GiB` (passes `< 14.5 GiB` 16 GB fit with `0.820 GiB` headroom).
+- **`-vb 5`:** `1.2164 GiB` disk / `1.2551 GiB` VRAM, mean KL `0.15693` (p95 `0.44358`), `91.93%` top-1; `13.4648 GiB` combined with `3.0 bpw`.
+- **`-vb 4`:** `1.0012 GiB` disk / `1.0051 GiB` VRAM, mean KL `0.17558` (p95 `0.77664`), `89.58%` top-1; `13.2496 GiB` combined with `3.0 bpw` (qualitative cliff: kitten misidentified as puppy; OCR flips `Fewest` to `Fastest`).
+
+## 4. Verified 4-GPU Live Hyperflare 3-Axis Receipts (`flare run`, FP8 KV)
+
+Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified` @ `e1253fde`, base `98b523e7`). Runtime: `NVIDIA/hyperflare-inference` (`main` @ `fa06ae29d`, benchmark runtime `95002af7`).
+
+- **RTX PRO 6000 96 GB (`sm_120a`, 188 SMs, 1,792 GB/s):**
+  - `job-ea347979c8` (`4.0 bpw` Plain): `75.41 tok/s` 5-domain mean (`13.26 ms`), `c=64` **`1,127.32 tok/s`**, `2K/8K/32K/64K` prefill `4,923.6 / 4,825.8 / 4,538.8 / 4,255.2 tok/s`, live KL `n=128` `0.01968` (`96.88%` top-1).
+  - `job-b5fd89c770` (`4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `kv_pair` live): **`274.60 tok/s`** 5-domain mean (`tau=4.549`, `16.52 ms/r`), `c=16` **`961.52 tok/s`**, `2K/8K/32K` prefill `4,981.8 / 4,928.5 / 4,618.1 tok/s`, live KL `n=128` `0.01968` (`96.88%` top-1).
+  - `job-b5fd89c770` (`4.0 bpw` + DFlash-2 `online_mxfp8`, `kv_pair` live): `245.17 tok/s` 5-domain mean (`tau=4.190`, `17.05 ms/r`), `c=8` `795.68 tok/s`, `2K` prefill **`5,068.6 tok/s`**.
+  - Smoke rungs (`job-b5fd89c770`, `job-9de7181fe6`): Plain `3.0 / 5.0 / 6.0 bpw` = `77.69 / 61.57 / 55.78 tok/s`.
+- **RTX 5090 32 GB (`sm_120a`, 170 SMs, 1,792 GB/s, Site B `job-498068c680`):**
+  - `4.0 bpw` Plain: `74.42 tok/s` 4-prompt mean (`13.63 ms`), `c=32` **`691.58 tok/s`**, `2K/8K/32K` prefill `3,360 / 3,276 / 3,096 tok/s`.
+  - `4.0 bpw` + DFlash-2 `online_mxfp8`: **`211.88 tok/s`** 4-prompt mean (`259.65` code / `164.11` prose, `18.01 ms/r`), `c=8` **`650.94 tok/s`**, `2K/8K/32K` prefill `3,380 / 3,303 / 3,118 tok/s`.
+  - `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`: `180.95 tok/s` 4-prompt mean (`208.25` code / `153.65` prose, `17.38 ms/r`), `c=8` `602.01 tok/s`, `2K/8K/32K` prefill `3,351 / 3,266 / 3,099 tok/s`.
+  - **Honesty disclosure:** Site-B RTX 5090 `job-498068c680` has **`3/3` exact greedy smoke parity** vs Plain (`arith`, `code`, `json`) and **no KL parity run** (the BF16 reference bundle resides on Site A).
+- **RTX PRO 4500 32 GB (`sm_120a`, 82 SMs, 896 GB/s):**
+  - `job-5c0d1945ef` (`3.0 bpw` Plain `--no-vision`, 16 GB gate): **`13.793 GiB` peak PID VRAM (PASS `< 14.5 GiB`)**, `50.93 tok/s` stream, `c=4` `169.95 tok/s`, `2K/8K/32K` prefill `1,998.5 / 2,042.9 / 1,997.9 tok/s`, live KL `n=256` med `0.00383` (`87.11%` top-1).
+  - `job-83770d8bfb` (`3.5 bpw` + QAT `W4A16_NVFP4`): `153.06 tok/s` 5-dom mean (`tau=5.85`), `c=8` `325.06 tok/s`, med KL `0.00270` (`88.67%` top-1).
+  - `job-48eb25f710` (`4.0 bpw` Plain): `44.13 tok/s` stream, `c=32` **`490.60 tok/s`**, med KL `0.00181` (`89.84%` top-1).
+  - `job-472de85bae` (`4.0 bpw` + QAT `W4A16_NVFP4`): **`186.80 tok/s`** 5-dom mean (`tau=6.47`, `33.33 ms/r` / `30.31` steady), `c=16` **`392.06 tok/s`**.
+  - `job-2769e6a5df` (`4.0 bpw` + `online_mxfp8`): `141.35 tok/s` 5-dom mean (`tau=5.48`), `c=8` `359.25 tok/s`.
+  - `job-afaa58fc2d` (`5.0 bpw` + QAT `W4A16_NVFP4`): `136.61 tok/s` 5-dom mean (`tau=6.17`), `c=8` `317.03 tok/s`, med KL `0.00095` (`89.06%` top-1).
+  - `job-615071adc8` (`6.0 bpw` + QAT `W4A16_NVFP4`): `129.78 tok/s` 5-dom mean (`tau=5.66`), `c=8` `316.12 tok/s`, med KL `0.00085` (`89.84%` top-1).
+- **DGX Spark GB10 121 GiB (`sm_121a`, 48 SMs, 273 GB/s):**
+  - `66c916c9` Pareto (`3.0 / 4.0 / 5.0 / 6.0 bpw`, Plain + QAT `W4A16_NVFP4`): `4.0 bpw` 9-bridge (`gb10-tp1-202612190253`) `57.08` med / `50.50` mean (`78.02 ms/r`); 10-bridge `47.36` med / `45.50` mean (`77.85 ms/r`); Plain `c=32` `344.44 agg / 382.99 sum tok/s`; `n=256` med KL `0.00347 / 0.00169 / 0.00076 / 0.00068`.
+  - `0aeccef7` (`4.0 bpw` Full 52-Layer Fused, `gb10-tp1-202612190621` / `gb10-tp1-202612190700`): Plain `15.94` (`c=32` `303.26`), DF2 `code_short` `99.88` (`tau=7.05`), `code_long4k` `91.18`, `2K/8K/32K` prefill **`1,103.2 / 1,088.3 / 1,041.1 tok/s`**, matched `n=128` live KL `0.02486` (`98.44%` top-1).
+
+*Pending live `aktor-verify` CLI seal: `aktor.json` stays `"status": "STAGING"` until `aktor-verify` seals a live `receipt.json` + `receipt.png` against `e1253fde`. Unverified probes or runs without independent checks must not be committed here.*

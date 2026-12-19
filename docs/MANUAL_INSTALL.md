@@ -1,4 +1,4 @@
-# Manual Install, Build & Launch Guide — Muse-Glimmer-1.5-30B EXL3 on Hyperflare
+# Manual Install, Build & Launch Guide - Muse-Glimmer-1.5-30B EXL3 on Hyperflare
 
 Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)**.
 
@@ -21,10 +21,10 @@ Back to [`README.md`](../README.md) · Fidelity receipts & VRAM budgets: [`BENCH
 Verify every checkout against [`ENGINE_PIN.json`](../ENGINE_PIN.json):
 
 ```bash
-# 1. Clone pinned hyperflare-recipes branch with native dense EXL3 trellis_linear + muse_glimmer recipe
-git clone --branch muse-glimmer-1.5-exl3 https://github.com/aktor-lab/hyperflare-recipes.git
+# 1. Clone pinned hyperflare-recipes branch with native dense EXL3 trellis_linear + unified 19-kernel muse_glimmer recipe
+git clone --branch feat/muse-glimmer-1p5-exl3-unified https://github.com/aktor-lab/hyperflare-recipes.git
 cd hyperflare-recipes
-git rev-parse HEAD   # must print ab26cf30ef55161e83dfd3c791a255a52b3aca80
+git rev-parse HEAD   # must print e1253fde7a158966139f86a6173ff5d2740b3d1f
 uv sync              # installs ignition[prepare], flashinfer/b12x, and torch cu132
 
 # 2. Clone and build the native Rust Helios CLI (flare)
@@ -38,31 +38,59 @@ cargo build --release -p flare-cli
 
 ---
 
-## 3. Download EXL3 Checkpoints
+## 3. Download Live EXL3 Checkpoints & Calibrated Drafters
 
-All EXL3 rungs are converted from `meta-models/Muse-Glimmer-1.5-30B` (`4bc2b4050e6e`) via `ExLlamaV3 v1.7.4` with `-cb mul1 -hb 6 -vb 16 -eb 16` (preserving all `809/809` BF16 vision tensors byte-identically on disk):
+All 5 EXL3 target rungs and all 3 calibrated EXL3 DFlash-2 drafters are live in the **[`aktor-lab/muse-glimmer-15-30b-exl3`](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d)** Hugging Face collection. Target rungs are converted from `meta-models/Muse-Glimmer-1.5-30B` (`4bc2b4050e6e`) via `ExLlamaV3 v1.7.4` with `-cb mul1 -hb 6 -vb 16 -eb 16` (preserving all `809/809` BF16 vision tensors byte-identically on disk):
 
 ```bash
 mkdir -p ./weights
 
-# 4.0 bpw (15.18 GiB text / 18.76 GiB full on disk — verified KL 0.0265, 95.39% top-1)
+# 6.0 bpw (21.04 GiB text / 24.62 GiB on disk - mean KL 0.00412, 98.54% top-1)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-6.0bpw \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-6.0bpw
+
+# 5.0 bpw (18.11 GiB text / 21.69 GiB on disk - mean KL 0.01395, 96.80% top-1)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-5.0bpw \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-5.0bpw
+
+# 4.0 bpw (15.18 GiB text / 18.76 GiB on disk - mean KL 0.02650, 95.39% top-1)
 hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw
 
-# 5.0 bpw (18.11 GiB text / 21.69 GiB full on disk — verified KL 0.0139, 96.80% top-1)
-hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-5.0bpw \
-  --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-5.0bpw
+# 3.5 bpw (13.71 GiB text / 17.29 GiB on disk - mean KL 0.04128, 93.79% top-1)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.5bpw \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-3.5bpw
+
+# 3.0 bpw (12.25 GiB text / 15.83 GiB on disk - mean KL 0.06623, 92.19% top-1)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.0bpw \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-EXL3-3.0bpw
 ```
 
-*(Weights uploads for `4.0 bpw` / `5.0 bpw` and conversions for `6.0` / `3.5` / `3.0 bpw` are in progress; check `ENGINE_PIN.json` for release status.)*
+### Calibrated EXL3 DFlash-2 Drafters (For ExLlamaV3 Speculative Serving)
+
+```bash
+# 4.0bpw-mixed (1.5903 GiB - gate 139.21 tok/s, tau 2.8326, 26/32 parity)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-4.0bpw-mixed \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-assistant-EXL3-4.0bpw-mixed
+
+# 5.0bpw (1.8918 GiB - gate 138.18 tok/s, tau 2.8209, 26/32 parity)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-5.0bpw \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-assistant-EXL3-5.0bpw
+
+# 6.0bpw (2.1893 GiB - gate 134.02 tok/s, tau 2.8113, 26/32 parity)
+hf download aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw \
+  --local-dir ./weights/Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw
+```
+
+*Note for ExLlamaV3 serving: in `exllamav3/architecture/dflash2.py:_resolve_target`, `embed_modules=2` is only set inside the looped-target branch (`if visits:`). Because `MuseGlimmerTextModel` is non-looped (`visits is None`) yet stores `embed_norm` (`RMSNorm`) at `modules[1]`, attaching `DFlash2Model` in ExLlamaV3 skips `embed_norm` unless `_resolve_target` checks `modules[1]` on non-looped targets and sets `embed_modules=2`.*
 
 ---
 
 ## 4. Export & Serve Recipes
 
-### Single-GPU Plain EXL3 (FP8 KV Cache — Recommended Default)
+### Single-GPU Plain EXL3 (FP8 KV Cache - Recommended Default)
 
-Works across 24–32 GB (RTX 5090, RTX PRO 4500), 96 GB (RTX PRO 6000), and 121 GiB (DGX Spark GB10):
+Works across 24-32 GB (RTX 5090, RTX PRO 4500), 96 GB (RTX PRO 6000), and 121 GiB (DGX Spark GB10). For 16 GB consumer GPUs, use `3.0 bpw` with `--no-vision` (`13.793 GiB` peak PID VRAM verified on RTX PRO 4500):
 
 ```bash
 cd ./hyperflare-recipes
@@ -95,7 +123,7 @@ uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
 
 ### Multi-GPU Tensor Parallel (`TP2` / `TP4`, 128-Aligned Hadamard Sharding)
 
-Because ExLlamaV3 `mul1` uses block-diagonal `128×128` Hadamard transforms along both `K` and `N`, `ignition export` shards `trellis`, `suh`, and `svh` zero-copy across `TP2` or `TP4` with zero requantization:
+Because ExLlamaV3 `mul1` uses block-diagonal `128x128` Hadamard transforms along both `K` and `N`, `ignition export` shards `trellis`, `suh`, and `svh` zero-copy across `TP2` or `TP4` with zero requantization:
 
 ```bash
 uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
@@ -106,17 +134,35 @@ uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --context 262144
 ```
 
-### DFlash-2 Speculative Decoding (`block_size=16`, Integration In Progress)
+### DFlash-2 Speculative Decoding (`block_size=16`, `--mtp-draft-tokens 15`, Live)
 
-`meta-models/Muse-Glimmer-1.5-30B-assistant` (`f8417c127ef8`, `5.544 GB` BF16) uses `block_size=16`, `target_layer_ids=[1, 13, 25, 37, 49]`, and `mask_token_id=201818`. Once the DFlash-2 `draft_config.py` real-schema alignment and `online_mxfp8=True` path (`~2.92 GiB`) land on `muse-glimmer-1.5-exl3`, place the assistant directory at `<checkpoint>/assistant/` and omit `--no-mtp`:
+Hyperflare supports two live DFlash-2 assistant formats (both `block_size=16`, `target_layer_ids=[1, 13, 25, 37, 49]`, `mask_token_id=201818`, using `--mtp-draft-tokens 15`):
+
+1. **QAT `W4A16_NVFP4`** (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`, `1.87 GB` on disk): wins decisively on bandwidth-bound GPUs (DGX Spark GB10, RTX PRO 4500) and leads 5-domain `c=1` mean and `c=16` on RTX PRO 6000.
+2. **`online_mxfp8`** (`meta-models/Muse-Glimmer-1.5-30B-assistant`, `f8417c127ef8`, `5.16 GiB` BF16 on disk): wins every workload on RTX 5090 and leads `c=8` and `2K` prefill on RTX PRO 6000.
 
 ```bash
+# Option A: download official QAT W4A16_NVFP4 assistant into <checkpoint>/assistant/
+hf download meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant \
+  --local-dir ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw/assistant
+
+# Option B: download BF16 assistant (served via online_mxfp8) into <checkpoint>/assistant/
+hf download meta-models/Muse-Glimmer-1.5-30B-assistant \
+  --local-dir ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw/assistant
+
+# Export with live DFlash-2 (omit --no-mtp and pass --mtp-draft-tokens 15)
 uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --gpus 0 \
-  --mtp-draft-tokens 7 \
+  --mtp-draft-tokens 15 \
   --kv-cache-dtype fp8 \
   --max-concurrency 8 \
   --context 262144
+
+# Serve the exported Helios core
+../hyperflare-inference/target/release/flare run \
+  ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+  --gpus 0 \
+  --port 8000
 ```
 
 ---
@@ -149,17 +195,17 @@ uvx --from git+https://github.com/aktor-lab/aktor-verify@v0.1.6 aktor-verify \
 
 ## 6. Re-Rendering Banners Locally (CPU-Only)
 
-Both `assets/social-preview.png` and `assets/preview-banner.png` are deterministic `1280×640` PNGs rendered from `assets/backdrop-obsidian-infinity.jpg`, vendored OFL fonts in `assets/fonts/`, and live receipts in `ENGINE_PIN.json`:
+Both `assets/social-preview.png` and `assets/preview-banner.png` are deterministic `1280x640` PNGs rendered from `assets/jolly_glimmer_backdrop.png`, vendored OFL fonts in `assets/fonts/`, and live receipts in `ENGINE_PIN.json` (pass `--pin ENGINE_PIN.json` for `preview-banner`):
 
 ```bash
 python3 scripts/render_muse_glimmer_banners.py \
   --mode social-preview \
-  --backdrop assets/backdrop-obsidian-infinity.jpg \
+  --backdrop assets/jolly_glimmer_backdrop.png \
   --out assets/social-preview.png
 
 python3 scripts/render_muse_glimmer_banners.py \
   --mode preview-banner \
-  --backdrop assets/backdrop-obsidian-infinity.jpg \
+  --backdrop assets/jolly_glimmer_backdrop.png \
   --pin ENGINE_PIN.json \
   --out assets/preview-banner.png
 ```

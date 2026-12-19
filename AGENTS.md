@@ -1,4 +1,4 @@
-# Muse-Glimmer-1.5-30B-Hyperflare — Instructions for Coding Agents
+# Muse-Glimmer-1.5-30B-Hyperflare - Instructions for Coding Agents
 
 These steps are for an agent (or a person) who wants to set up, export, serve, and verify the
 `Muse-Glimmer-1.5-30B` EXL3 recipes on NVIDIA Hyperflare (`sm_120` / `sm_121`).
@@ -16,24 +16,38 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 ## 2. Check out the pinned Hyperflare stack
 
 - `ENGINE_PIN.json` is the single source of truth for commit pins:
-  - Recipes: `aktor-lab/hyperflare-recipes` branch `muse-glimmer-1.5-exl3` commit `ab26cf30ef55161e83dfd3c791a255a52b3aca80` (base `d08cedc6577d257e0613fc292aa56aea4b6e4eff`).
-  - Runtime: `NVIDIA/hyperflare-inference` branch `main` commit `fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da`.
+  - Recipes: `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` commit `e1253fde7a158966139f86a6173ff5d2740b3d1f` (short `e1253fde`, base `98b523e7e895301ee818f5cd4db6949596aab555` / `98b523e7`).
+  - Runtime: `NVIDIA/hyperflare-inference` branch `main` commit `fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da` (short `fa06ae29d`, benchmark runtime `95002af7`).
 - Confirm `git rev-parse HEAD` matches the pin before exporting or benchmarking. Stop on mismatch.
 - Sync the Python 3.12 environment (`uv sync`) inside `hyperflare-recipes` and build `flare` (`cargo build --release -p flare-cli`) inside `hyperflare-inference`.
 
 ## 3. Verify EXL3 checkpoint integrity
 
-- Supported EXL3 rungs: `4.0 bpw` (`15.18 GiB` text / `18.76 GiB` on disk) and `5.0 bpw` (`18.11 GiB` text / `21.69 GiB` on disk) are fidelity-verified; `6.0`, `3.5`, and `3.0 bpw` are in progress.
+- All 5 EXL3 target rungs are live and fidelity-verified (`116` rows / `130,956` scored positions vs BF16) plus Hyperflare-verified:
+  - `6.0 bpw` (`21.04 GiB` text / `24.62 GiB` on disk, `aktor-lab/Muse-Glimmer-1.5-30B-EXL3-6.0bpw`)
+  - `5.0 bpw` (`18.11 GiB` text / `21.69 GiB` on disk, `aktor-lab/Muse-Glimmer-1.5-30B-EXL3-5.0bpw`)
+  - `4.0 bpw` (`15.18 GiB` text / `18.76 GiB` on disk, `aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw`)
+  - `3.5 bpw` (`13.71 GiB` text / `17.29 GiB` on disk, `aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.5bpw`)
+  - `3.0 bpw` (`12.25 GiB` text / `15.83 GiB` on disk, `aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.0bpw`)
+- All 3 calibrated EXL3 DFlash-2 drafters are live and acceptance-verified (32-prompt ExLlamaV3 gate vs `4.0 bpw` target):
+  - `4.0bpw-mixed` (`1.5903 GiB`, `aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-4.0bpw-mixed`)
+  - `5.0bpw` (`1.8918 GiB`, `aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-5.0bpw`)
+  - `6.0bpw` (`2.1893 GiB`, `aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw`)
 - Confirm `config.json` contains `quantization_config.quant_method == "exl3"`, `codebook == "mul1"`, `head_bits == 6`, and that all `809` BF16 vision tensors (`-vb 16`) remain intact in `model.safetensors.index.json`.
 
 ## 4. Export and serve
 
-- Export the Helios core:
+- Export the Helios core (plain EXL3):
   ```bash
   uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
     --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
   ```
   Use `--kv-cache-dtype bf16` for exact KV logit parity checks.
+- Export with live DFlash-2 speculative decoding (`block_size=16`, `--mtp-draft-tokens 15`): place either the official QAT `W4A16_NVFP4` assistant (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`, `1.87 GB`, recommended on bandwidth-bound GPUs such as DGX Spark GB10 and RTX PRO 4500) or the BF16 assistant (`meta-models/Muse-Glimmer-1.5-30B-assistant`, served via `online_mxfp8`) at `<checkpoint>/assistant/`, omit `--no-mtp`, and pass `--mtp-draft-tokens 15`:
+  ```bash
+  uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+    --gpus 0 --mtp-draft-tokens 15 --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
+  ```
 - Start the server:
   ```bash
   flare run ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw --gpus 0 --port 8000
@@ -56,4 +70,4 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 ## 6. Benchmark hygiene & reporting
 
 - Measure warm-server throughput at stock clocks and power limits (explicitly disclose any power or clock cap).
-- Never publish or extrapolate unverified `tok/s` numbers. Report GPU model, EXL3 rung, `hyperflare-recipes` & `hyperflare-inference` commits, KV cache dtype, and `aktor-verify` outcome.
+- Never publish or extrapolate unverified `tok/s` numbers. Report GPU model, EXL3 rung, drafter format (`online_mxfp8` vs QAT `W4A16_NVFP4`), `hyperflare-recipes` & `hyperflare-inference` commits, KV cache dtype, and `aktor-verify` outcome.

@@ -1,4 +1,4 @@
-# Muse-Glimmer-1.5-30B EXL3 on Hyperflare — Fidelity Receipts, VRAM Budgets & Benchmark Status
+# Muse-Glimmer-1.5-30B EXL3 on Hyperflare - Fidelity Receipts, VRAM Budgets & Live 4-GPU Benchmarks
 
 Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)**.
 
@@ -6,31 +6,36 @@ Back to [`README.md`](README.md) · Manual install & launch flags: [`docs/MANUAL
 
 ---
 
-## 1. Current Status & Honest Disclosure
+## 1. Release Status & Pinned Stack
 
-- **Verified today:**
-  - Held-out teacher-forced fidelity (`batch=1`, `116` rows, `130,956` scored positions across `8` domains, eval pack SHA-256 `0352066c28883a206c19041e93ae6724142ea1bb455bf060f26d23ae3001e374`) for **`4.0 bpw`** and **`5.0 bpw`** EXL3 (`ExLlamaV3 v1.7.4`, `-cb mul1 -hb 6 -vb 16 -eb 16`) vs the unquantized `meta-models/Muse-Glimmer-1.5-30B` BF16 reference.
+- **Release status:** `live_verified` (see [`ENGINE_PIN.json`](ENGINE_PIN.json)).
+- **Pinned recipe fork:** `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` @ `e1253fde` (full SHA `e1253fde7a158966139f86a6173ff5d2740b3d1f`, base `98b523e7e895301ee818f5cd4db6949596aab555`). Consolidates 19 zero-spill dual-arch `sm_120a`/`sm_121a` CUDA kernels, DFlash-2 logit scaling fix, QAT `W4A16_NVFP4` support, TP=1 bounded top-64 sparse verification, fused `head_norm+RoPE`, and SM120 atomic-free 2-stage K+V pair kernel.
+- **Pinned runtime:** `NVIDIA/hyperflare-inference` branch `main` @ `fa06ae29d` (full SHA `fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da`; benchmark runtime `95002af7`).
+- **Quantizer:** `ExLlamaV3 v1.7.4` (`813d9d3f`), flags `-cb mul1 -hb 6 -vb 16 -eb 16`.
+- **Verified deliverables:**
+  - All 5 EXL3 target rungs (`6.0 / 5.0 / 4.0 / 3.5 / 3.0 bpw`) live in the [Hugging Face EXL3 collection](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d) with full held-out teacher-forced fidelity vs BF16 (`116` rows, `130,956` scored positions across `8` domains, eval SHA-256 `0352066c28883a206c19041e93ae6724142ea1bb455bf060f26d23ae3001e374`).
   - Byte-exact preservation of all **`809/809` BF16 ViT-G/14 vision tensors** (`3,843,691,520 B` / `3.58 GiB`) on disk via `-vb 16`.
-  - CPU-only Hyperflare recipe qualification (`aktor-lab/hyperflare-recipes@muse-glimmer-1.5-exl3`, commit `ab26cf30e` atop `d08cedc65`): `219 passed, 1 skipped` covering `Hadamard128Transform` numerical parity, `b12x.gemm.trellis_linear` tuning contracts across `sm_120` & `sm_121`, 128-aligned EXL3 TP sharding, 4-norm centered sandwich math, and `-vb 16` vision checks.
-- **In progress (zero unverified speeds reported):**
-  - Live Hyperflare (`ignition export` + Helios `flare run`) throughput (`tok/s`), warm TTFT, and CUDA graph capture receipts on `sm_120` (RTX PRO 6000, RTX 5090, RTX PRO 4500, 16 GB Blackwell) and `sm_121` (DGX Spark GB10).
-  - Remaining EXL3 ladder rungs (`6.0 bpw`, native half-rate `3.5 bpw`, `3.0 bpw`) and DFlash-2 (`block_size=16`) speculative decoding qualification (`draft_config.py` real-schema alignment + `online_mxfp8=True` / calibrated EXL3 drafter).
+  - All 3 calibrated EXL3 DFlash-2 drafters (`4.0bpw-mixed`, `5.0bpw`, `6.0bpw`) live on Hugging Face and verified on the 32-prompt ExLlamaV3 acceptance gate vs `4.0 bpw` target.
+  - Data-free vision quantization study (`-vb 6`, `-vb 5`, `-vb 4`, `job-a8a959143d`) across 12 images / 768 scored positions.
+  - End-to-end live native Rust `flare run` (Helios runtime) 3-axis benchmarks across 4 GPU classes (`sm_120a` RTX PRO 6000, RTX 5090, RTX PRO 4500 incl. `3.0 bpw --no-vision` 16 GB fit gate, and `sm_121a` DGX Spark GB10).
 
 ---
 
 ## 2. Verified EXL3 Held-Out Fidelity vs BF16 Oracle
 
-Protocol: teacher-forced scoring (`batch=1`) against unquantized `meta-models/Muse-Glimmer-1.5-30B` BF16 logits (`116` held-out rows, `130,956` scored positions, `eval_sha256: 0352066c28883a206c19041e93ae6724142ea1bb455bf060f26d23ae3001e374`).
+Protocol: teacher-forced top-64+tail KL (`batch=1`) against unquantized `meta-models/Muse-Glimmer-1.5-30B` BF16 logits (`116` held-out rows, `130,956` scored positions across `8` domains, `eval_sha256: 0352066c28883a206c19041e93ae6724142ea1bb455bf060f26d23ae3001e374`).
 
-### Pooled Summary (`130,956` Positions)
+### Pooled Summary (All 5 Live Rungs, `130,956` Positions)
 
-| Rung | Codebook / Flags | Mean KL | Median KL | p95 KL | p99 KL | Top-1 Match | Ref PPL | Cand PPL | PPL Delta | Peak Reserved | Vision BF16 |
+| Rung | Hugging Face Repo & Commit | Mean KL | Median KL | p95 KL | p99 KL | Top-1 Match | Ref PPL | Cand PPL | PPL Delta | Peak Reserved | Vision BF16 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| **`4.0 bpw`** | `mul1`, `-hb 6 -vb 16 -eb 16` | **`0.02650`** | `0.00235` | `0.06726` | `0.45925` | **`95.39%`** | `8.4005` | `8.4055` | **`+0.06%`** | `18.46 GiB` | `809/809` exact |
-| **`5.0 bpw`** | `mul1`, `-hb 6 -vb 16 -eb 16` | **`0.01395`** | `0.00088` | `0.02684` | `0.21913` | **`96.80%`** | `8.4005` | `8.3880` | **`-0.15%`** | `21.23 GiB` | `809/809` exact |
-| **`6.0 bpw`** | `mul1`, `-hb 6 -vb 16 -eb 16` | *In progress* | — | — | — | — | — | — | — | — | `809/809` target |
-| **`3.5 bpw`** | `mul1` half-rate, `-hb 6 -vb 16 -eb 16` | *In progress* | — | — | — | — | — | — | — | — | `809/809` target |
-| **`3.0 bpw`** | `mul1`, `-hb 6 -vb 16 -eb 16` | *In progress* | — | — | — | — | — | — | — | — | `809/809` target |
+| **`6.0 bpw`** | [`Muse-Glimmer-1.5-30B-EXL3-6.0bpw`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-EXL3-6.0bpw) (`d76a6c89461b`) | **`0.00412`** | `0.00018` | `0.00514` | `0.04417` | **`98.54%`** | `8.4005` | `8.4079` | `+0.09%` | `24.26 GiB` | `809/809` exact |
+| **`5.0 bpw`** | [`Muse-Glimmer-1.5-30B-EXL3-5.0bpw`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-EXL3-5.0bpw) (`a2dae4b83b2f`) | **`0.01395`** | `0.00088` | `0.02684` | `0.21913` | **`96.80%`** | `8.4005` | `8.3880` | **`-0.15%`** | `21.23 GiB` | `809/809` exact |
+| **`4.0 bpw`** | [`Muse-Glimmer-1.5-30B-EXL3-4.0bpw`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw) (`021284514156`) | **`0.02650`** | `0.00235` | `0.06726` | `0.45925` | **`95.39%`** | `8.4005` | `8.4055` | **`+0.06%`** | `18.46 GiB` | `809/809` exact |
+| **`3.5 bpw`** | [`Muse-Glimmer-1.5-30B-EXL3-3.5bpw`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.5bpw) (`5386e440923c`) | `0.04128` | `0.00439` | `0.12675` | `0.73932` | `93.79%` | `8.4005` | `8.4763` | `+0.90%` | `16.88 GiB` | `809/809` exact |
+| **`3.0 bpw`** | [`Muse-Glimmer-1.5-30B-EXL3-3.0bpw`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-EXL3-3.0bpw) (`1b5f2e4dc539`) | `0.06623` | `0.00862` | `0.22016` | `1.20834` | `92.19%` | `8.4005` | `8.5865` | `+2.21%` | `15.41 GiB` | `809/809` exact |
+
+*Additional check: `6.0 bpw` recorded `3/3` exact greedy smoke match vs BF16 (`18.65 GiB` VRAM); `3.0 bpw` uses `9.83 GiB` text VRAM (`13.68 GiB` combined with `-vb 6` vision; `13.793 GiB` peak PID VRAM in `--no-vision` 16 GB gate).*
 
 ### Per-Domain Breakdown (`4.0 bpw` vs `5.0 bpw`)
 
@@ -50,9 +55,41 @@ Protocol: teacher-forced scoring (`batch=1`) against unquantized `meta-models/Mu
 
 ---
 
-## 3. Exact Hyperflare VRAM & KV Cache Budgets (TP1, Text-Only)
+## 3. Calibrated EXL3 DFlash-2 Drafters (32-Prompt ExLlamaV3 Acceptance Gate)
 
-`Muse-Glimmer-1.5-30B` uses `[L, L, L, G] × 13`: **39 local sliding-window layers (`window=2048`)** with `32Q / 2KV` (`head_dim=128`) and **13 global NoPE layers**. Because the 39 SWA layers are strictly bounded per continuation row (`40.00 MiB` FP8 / `80.00 MiB` BF16 at TP1), only the 13 global layers scale with context (`832 KiB` FP8 / `1.62 MiB` BF16 per 128-token page).
+Baseline target: `aktor-lab/Muse-Glimmer-1.5-30B-EXL3-4.0bpw` (`32` prompts, `max_new_tokens=256`, `7,481` new tokens; plain decode `84.81 tok/s`).
+
+| Drafter Rung | Hugging Face Repo & Commit | Disk Size | Gate `tok/s` (Speedup vs Plain) | `tau` (Delta vs BF16 `2.8124`) | Acc % | Greedy Parity vs Plain |
+|---|---|---:|---:|---:|---:|---:|
+| **`BF16` Master** | `meta-models/Muse-Glimmer-1.5-30B-assistant` (`f8417c127ef8`) | `5.1636 GiB` | `119.93` (`1.414x`) | `2.8124` (`0.0000`) | `12.08%` | `26/32` (`81.25%`) |
+| **`4.0bpw-mixed`** | [`Muse-Glimmer-1.5-30B-assistant-EXL3-4.0bpw-mixed`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-4.0bpw-mixed) (`8412b274ab5d`) | **`1.5903 GiB`** (`1.7076 GB`) | **`139.21`** (**`1.641x`**) | **`2.8326`** (`+0.0202`) | **`12.22%`** | `26/32` (`81.25%`) |
+| **`5.0bpw`** | [`Muse-Glimmer-1.5-30B-assistant-EXL3-5.0bpw`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-5.0bpw) (`a7da707305d9`) | `1.8918 GiB` (`2.0313 GB`) | `138.18` (`1.629x`) | `2.8209` (`+0.0085`) | `12.14%` | `26/32` (`81.25%`) |
+| **`6.0bpw`** | [`Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw`](https://huggingface.co/aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw) (`69084cda25ea`) | `2.1893 GiB` (`2.3508 GB`) | `134.02` (`1.580x`) | `2.8113` (`-0.0011`) | `12.08%` | `26/32` (`81.25%`) |
+
+All 3 calibrated EXL3 drafters match the BF16 master drafter on the exact same `26/32` prompts (`5` length-matched token diffs plus `1` EOS/length match in summary counts) and beat BF16 master wall throughput in ExLlamaV3 due to `2.4x` to `3.2x` smaller drafter weights.
+
+> **ExLlamaV3 serving note (`exllamav3/architecture/dflash2.py:_resolve_target`):** `DFlash2Model._resolve_target` only sets `embed_modules=2` inside the looped-target branch (`if visits:`). Because `MuseGlimmerTextModel` is non-looped (`visits is None`) yet stores `embed_norm` (`RMSNorm`) at `modules[1]`, attaching `DFlash2Model` in ExLlamaV3 skips `embed_norm` unless `_resolve_target` checks `modules[1]` on non-looped targets and sets `embed_modules=2`.
+
+---
+
+## 4. Vision Quantization Study (`-vb 6 / 5 / 4`, `job-a8a959143d`)
+
+Protocol: data-free EXL3 `mul1` (`out_scales_always`) across `12` images / `768` scored positions vs unquantized BF16 ViT-G/14 reference (`809` vision tensors, `3.5797 GiB` disk / `3.6935 GiB` VRAM).
+
+| Vision Mode | Safetensors Size | VRAM Size | Mean KL | Median KL | p95 KL | Top-1 Match | Combined w/ `3.0 bpw` | Notes |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| **`-vb 16` (BF16 Ref)** | `3.5797 GiB` | `3.6935 GiB` | `0.00000` | `0.00000` | `0.00000` | `100.00%` | `15.83 GiB` | Exact `809/809` tensors (default on 24+ GB) |
+| **`-vb 6`** | `1.4315 GiB` (`-2.1482 GiB`) | `1.5051 GiB` (`-2.1884 GiB`) | `0.08916` | `0.00489` | `0.22825` | `93.36%` | **`13.6799 GiB`** | `300` quantized / `509` BF16; cosine mean `0.9872`, SQNR `16.27 dB`, `0/12` greedy 64-tok exact; passes `< 14.5 GiB` (`0.820 GiB` headroom) |
+| **`-vb 5`** | `1.2164 GiB` | `1.2551 GiB` | `0.15693` | n/a | `0.44358` | `91.93%` | `13.4648 GiB` | Higher distortion than `-vb 6` |
+| **`-vb 4`** | `1.0012 GiB` | `1.0051 GiB` | `0.17558` | n/a | `0.77664` | `89.58%` | `13.2496 GiB` | Qualitative cliff: kitten misidentified as puppy; OCR flips `Fewest` to `Fastest` |
+
+**Recommendation:** Keep BF16 vision (`-vb 16`) on 24+ GB tiers. Use `-vb 6` only when multimodal 16 GB fit is required (`3.0 bpw + -vb 6 = 13.680 GiB`, `0.820 GiB` headroom under `14.5 GiB`). Note that data-free `-vb 6` is not strictly lossless (minor chart/OCR drift).
+
+---
+
+## 5. Exact Hyperflare VRAM & KV Cache Budgets (TP1, Text-Only)
+
+`Muse-Glimmer-1.5-30B` uses `[L, L, L, G] x 13`: **39 local sliding-window layers (`window=2048`)** with `32Q / 2KV` (`head_dim=128`) and **13 global NoPE layers**. Because the 39 SWA layers are strictly bounded per continuation row (`40.00 MiB` FP8 / `80.00 MiB` BF16 at TP1), only the 13 global layers scale with context (`832 KiB` FP8 / `1.62 MiB` BF16 per 128-token page).
 
 | EXL3 Rung | Resident Text Weights (TP1) | On-Disk w/ `-vb 16` Vision | SWA State Row (FP8 / BF16) | Global KV Page 128-tok (FP8 / BF16) | Target Single-GPU Classes |
 |---|---:|---:|---:|---:|---|
@@ -60,18 +97,45 @@ Protocol: teacher-forced scoring (`batch=1`) against unquantized `meta-models/Mu
 | **`3.5 bpw`** | `14,724,036,996 B` (`13.71 GiB`) | `17.29 GiB` | `40.00` / `80.00 MiB` | `832 KiB` / `1.62 MiB` | 16 GB (tight), 24 GB, 32 GB, 96 GB, 121 GB |
 | **`4.0 bpw`** | `16,296,769,924 B` (`15.18 GiB`) | `18.76 GiB` | `40.00` / `80.00 MiB` | `832 KiB` / `1.62 MiB` | 24 GB, 32 GB (5090 / PRO 4500), 96 GB, 121 GB |
 | **`5.0 bpw`** | `19,442,235,780 B` (`18.11 GiB`) | `21.69 GiB` | `40.00` / `80.00 MiB` | `832 KiB` / `1.62 MiB` | 32 GB (5090 / PRO 4500), 96 GB, 121 GB |
-| **`6.0 bpw`** | `22,587,701,636 B` (`21.04 GiB`) | `24.62 GiB` | `40.00` / `80.00 MiB` | `832 KiB` / `1.62 MiB` | 32 GB (high-precision), 48–96 GB, 121 GB |
+| **`6.0 bpw`** | `22,587,701,636 B` (`21.04 GiB`) | `24.62 GiB` | `40.00` / `80.00 MiB` | `832 KiB` / `1.62 MiB` | 32 GB (high-precision), 48-96 GB, 121 GB |
 
-*Optional DFlash-2 assistant (`meta-models/Muse-Glimmer-1.5-30B-assistant`): `5.16 GiB` in BF16 (or `~2.92 GiB` with `online_mxfp8=True` once enabled in `muse_glimmer`), plus `20.00 MiB` FP8 / `40.00 MiB` BF16 draft SWA ring per continuation row.*
+*Optional DFlash-2 assistant: BF16 `meta-models/Muse-Glimmer-1.5-30B-assistant` is `5.16 GiB` (`5,544,366,922 B`) on disk; QAT `W4A16_NVFP4` (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`) is `1.87 GB` on disk; calibrated EXL3 drafters are `1.59-2.19 GiB` on disk. Add `20.00 MiB` FP8 / `40.00 MiB` BF16 draft SWA ring per continuation row.*
 
 ---
 
-## 4. Live Hyperflare Throughput Table (Pending Verified Runs)
+## 6. Live 4-GPU Hyperflare 3-Axis Benchmarks (`flare run`, FP8 KV)
 
-| Hardware Class | GPU / Arch | EXL3 Rung | Mode | `c=1` Decode (`tok/s`) | Warm 8K TTFT | Clock / Power | Receipt |
-|---|---|---|---|---:|---:|---|---|
-| **96 GB Workstation** | RTX PRO 6000 (`sm_120`) | `4.0` / `5.0` / `6.0 bpw` | Plain & DFlash-2 | *In progress* | *In progress* | Stock `600 W` planned | Pending |
-| **32 GB Flagship** | RTX 5090 (`sm_120`) | `4.0` / `5.0 bpw` | Plain & DFlash-2 | *In progress* | *In progress* | Disclosed on run | Pending |
-| **32 GB Workstation** | RTX PRO 4500 (`sm_120`) | `4.0` / `5.0 bpw` | Plain & DFlash-2 | *In progress* | *In progress* | Stock `200 W` planned | Pending |
-| **16 GB Consumer** | RTX 5060 Ti / 5070 Ti / 5080 (`sm_120`) | `3.0` / `3.5 bpw` | Plain | *In progress* | *In progress* | Stock planned | Pending |
-| **Unified Arm64** | DGX Spark GB10 121 GiB (`sm_121`) | `4.0` / `5.0` / `6.0 bpw` | Plain & DFlash-2 | *In progress* | *In progress* | Disclosed on run | Pending |
+All numbers below were measured end-to-end on native Rust `flare run` (Helios runtime) with exported native cores and zero `ignition debug-serve` numbers. Multi-domain `c=1` averages lead; code-specific and short-prompt numbers are listed separately for reference. Drafter format (`online_mxfp8` vs QAT `W4A16_NVFP4`) is labeled on every row.
+
+| GPU (`Arch`, SMs, Peak BW) | Rung & Mode (`draft_tokens=15`) | `c=1` Multi-Domain Mean / Med (`tok/s` / `tau` / `ms/r`) | Code-Specific / Short Ref (`tok/s`) | Batched Concurrency (`tok/s`) | Uncached Prefill `2K / 8K / 32K / 64K` (`tok/s`) | Loaded / Notes |
+|---|---|---:|---:|---|---|---|
+| **RTX PRO 6000 96 GB** (`sm_120a`, 188 SMs, 1,792 GB/s) | **`4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`kv_pair` live, `job-b5fd89c770`) | **`274.60`** 5-dom mean (`tau=4.549`, **`16.52 ms/r`**) | `489.50` short med (`561.37` pk) | `c=8`: `579.61` · `c=16`: **`961.52`** · `c=32`: `915.91` | `4,981.8` / `4,928.5` / `4,618.1` / n/a | `18.98 GiB` loaded, `75.38 GiB` KV; live KL `n=128`: `0.01968` (`96.88%` top-1) |
+| **RTX PRO 6000 96 GB** (`sm_120a`, 188 SMs, 1,792 GB/s) | **`4.0 bpw` + DFlash-2 `online_mxfp8`** (`kv_pair` live, `job-b5fd89c770`) | `245.17` 5-dom mean (`tau=4.190`, `17.05 ms/r`) | `582.85` short med (`663.81` pk) | `c=8`: `795.68` · `c=16`: `835.79` · `c=32`: `869.36` | **`5,068.6`** / `4,926.7` / `4,666.0` / n/a | `20.64 GiB` loaded, `73.72 GiB` KV (`11.58M` tok) |
+| **RTX PRO 6000 96 GB** (`sm_120a`, 188 SMs, 1,792 GB/s) | **`4.0 bpw` Plain** (`--no-mtp`, S2 Opt, `job-ea347979c8`) | `75.41` 5-dom mean (`13.26 ms/tok`) | `71.57` short | `c=8`: `445.37` · `c=16`: `681.87` · `c=32`: `794.30` · **`c=64`: `1,127.32`** | `4,923.6` / `4,825.8` / `4,538.8` / **`4,255.2`** | `16.24 GiB` loaded, `78.14 GiB` KV; `3.0/5.0/6.0 bpw` smoke: `77.69 / 61.57 / 55.78 tok/s` |
+| **RTX 5090 32 GB** (`sm_120a`, 170 SMs, 1,792 GB/s) | **`4.0 bpw` + DFlash-2 `online_mxfp8`** (`job-498068c680`) | **`211.88`** 4-prompt mean (`18.01 ms/r`) | `259.65` code (`tau=4.72`) / `164.11` prose (`tau=2.91`) | `c=8`: **`650.94`** (`tau=10.77`) | `3,380` / `3,303` / `3,118` / n/a | Verified `job-498068c680`; 3/3 smoke exact vs Plain; **no KL parity run on Site B** |
+| **RTX 5090 32 GB** (`sm_120a`, 170 SMs, 1,792 GB/s) | **`4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`job-498068c680`) | `180.95` 4-prompt mean (`17.38 ms/r`) | `208.25` code (`tau=3.67`) / `153.65` prose (`tau=2.62`) | `c=8`: `602.01` (`tau=9.31`) | `3,351` / `3,266` / `3,099` / n/a | Repeated fixed-256: `727.70` NVFP4 / `753.62` MXFP8 (distinct from diverse chat) |
+| **RTX 5090 32 GB** (`sm_120a`, 170 SMs, 1,792 GB/s) | **`4.0 bpw` Plain** (`--no-mtp`, `job-498068c680`) | `74.42` 4-prompt mean (`13.63 ms/tok`) | `74.47` code / `74.37` prose | `c=8`: `384.71` · `c=16`: `558.10` · **`c=32`: `691.58`** | `3,360` / `3,276` / `3,096` / n/a | `32,065 MiB` auto-sized KV pool; 0 OOM |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`3.0 bpw` Plain `--no-vision`** (`job-5c0d1945ef`, 16 GB gate) | `50.93` stream (`19.63 ms` ITL) | n/a (plain) | `c=4`: **`169.95`** | `1,998.5` / **`2,042.9`** / `1,997.9` / n/a | **`13.793 GiB` peak PID VRAM (PASS `< 14.5 GiB`)**, `n=256` med KL `0.00383` (`87.11%` top-1) |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`3.5 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`job-83770d8bfb`) | `153.06` 5-dom mean (`tau=5.85`, `35.75 ms/r`) | `255.4` code (`tau=13.14`) | `c=8`: `325.06` (`tau=6.05`) | `1,471.6` / `1,915.5` / `1,851.5` / n/a | `16.86 GiB` loaded (native fractional `mul1`), med KL `0.00270` (`88.67%` top-1) |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`job-472de85bae`) | **`186.80`** 5-dom mean (`tau=6.47`, `33.33 ms/r` / `30.31` steady) | `312.6` code (`tau=12.70`) | `c=8`: `353.01` · `c=16`: **`392.06`** | n/a / `1,949.0` / `1,890.8` / n/a | `18.35 GiB` loaded (`12.7 GiB` KV); beats `online_mxfp8` (`141.35` mean) by `+32.2%` |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`4.0 bpw` + DFlash-2 `online_mxfp8`** (`job-2769e6a5df`) | `141.35` 5-dom mean (`tau=5.48`, `36.32 ms/r`) | `244.4` code (`tau=12.25`) | `c=8`: `359.25` (`tau=7.19`) | n/a / `1,957.7` / n/a / n/a | `19.98 GiB` loaded (`11.0 GiB` KV) |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`4.0 bpw` Plain** (`--no-mtp`, `c=32`, `job-48eb25f710`) | `44.13` stream (`45.24` decode-only) | n/a (plain) | `c=8`: `286.87` · `c=16`: `288.53` · **`c=32`: `490.60`** | `1,896.4` / `1,962.5` / `1,911.9` / n/a | `16.2 GiB` loaded, med KL `0.00181`, `top1=89.84%` |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`5.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`job-afaa58fc2d`) | `136.61` 5-dom mean (`tau=6.17`, `40.81 ms/r`) | `249.4` code (`tau=15.50`) | `c=8`: `317.03` (`tau=6.34`) | `1,351.6` / `1,756.9` / `1,713.2` / n/a | `21.26 GiB` loaded, med KL `0.00095`, `top1=89.06%` |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`6.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`job-615071adc8`) | `129.78` 5-dom mean (`tau=5.66`, `41.55 ms/r`) | `250.2` code (`tau=12.70`) | `c=8`: `316.12` (`tau=6.47`) | `1,328.9` / `1,728.4` / `1,686.8` / n/a | `24.19 GiB` loaded, med KL `0.00085`, `top1=89.84%` |
+| **DGX Spark GB10 121 GiB** (`sm_121a`, 48 SMs, 273 GB/s) | **`3.0 bpw` Plain / QAT `W4A16_NVFP4`** (`66c916c9`) | **`54.43`** mean / `50.31` med (`66.77 ms/r`) · Plain `19.43` | `92.04` `spec_chat` max | `c=8`: Plain `131.08 / 143.10` · DF2 **`138.13 agg / 166.26 sum`** | `1,205.3` / `1,164.8` (DF2) · `1,234.1` / `1,179.6` (Plain) | `14.3 GiB` loaded (DF2); med KL `0.00347`, `top1=87.11%` |
+| **DGX Spark GB10 121 GiB** (`sm_121a`, 48 SMs, 273 GB/s) | **`4.0 bpw` QAT `W4A16_NVFP4` (9-bridge / 10-bridge)** (`66c916c9`) | **`50.50` mean / `57.08` med** (`78.02 ms/r`, 9-bridge) · `45.50 / 47.36` (`77.85 ms/r`, 10-bridge) | `64.71` / `59.07` `spec_chat` max | `c=8`: `123.25 / 150.30` · Plain `c=32`: **`344.44 agg / 382.99 sum`** | `1,085.6` / `1,039.2` / `1,007.6` (Plain) | Plain `16.01`; `17.2 GiB` loaded (DF2); med KL `0.00169`, `top1=89.45%` |
+| **DGX Spark GB10 121 GiB** (`sm_121a`, 48 SMs, 273 GB/s) | **`4.0 bpw` Full 52-Layer Fused** (`0aeccef7`) | DF2: `47.54` chat code / `49.75` prose / `43.18` conv · Plain `15.94` | `99.88` `code_short` (`tau=7.05`), `91.18` `code_long4k` | Plain `c=32`: `303.26` · DF2 `c=32`: `293.35` (`c=8`: `145.11`) | **`1,103.2`** / **`1,088.3`** / **`1,041.1`** / n/a | `n=128` KL `0.02486` (`98.44%` top-1) matched Plain vs DF2 |
+| **DGX Spark GB10 121 GiB** (`sm_121a`, 48 SMs, 273 GB/s) | **`5.0 bpw` Plain / QAT `W4A16_NVFP4`** (`66c916c9`) | `44.56` mean / `46.47` med (`90.37 ms/r`) · Plain `13.19` | `66.24` `spec_chat` max | `c=8`: Plain `91.12 / 98.65` · DF2 `108.13 / 138.21` | `937.3` / `935.7` (DF2) · `945.4` / `940.4` (Plain) | `20.1 GiB` loaded (DF2); med KL **`0.00076`**, `top1=90.23%` |
+| **DGX Spark GB10 121 GiB** (`sm_121a`, 48 SMs, 273 GB/s) | **`6.0 bpw` Plain / QAT `W4A16_NVFP4`** (`66c916c9`) | `36.43` mean / `38.31` med (`102.26 ms/r`) · Plain `11.33` | `48.34` `spec_chat` max | `c=8`: Plain `78.85 / 85.08` · DF2 `94.03 / 117.35` | `829.6` / `830.8` (DF2) · `838.7` / `828.0` (Plain) | `23.1 GiB` loaded (DF2); med KL **`0.00068`**, `top1=89.45%` |
+
+---
+
+## 7. Key Benchmark Disclosures
+
+- **Prompt-Suite & `ms/round` Apples-to-Apples Note:** Plain `c=1` on RTX PRO 6000 (`75.41 tok/s`, `13.26 ms`) and RTX 5090 (`74.42 tok/s`, `13.63 ms`) match within `1.3%` on their identical `1,792 GB/s` GDDR7 bus. For DFlash-2, per-round latency scales cleanly with hardware (`16.52 ms/r` PRO 6000, `17.38-18.01 ms/r` RTX 5090 before the unified `kv_pair` + `head_norm_rope_qk` kernels, `30.31-33.33 ms/r` PRO 4500 at `896 GB/s`, `78.02 ms/r` DGX Spark at `273 GB/s`), while headline `tok/s` differs across GPUs because each overnight run used a different prompt suite (`tau=4.55` PRO 6000 5-domain, `tau=3.82` RTX 5090 harder 2-code+2-prose suite, `tau=6.47` PRO 4500 easier 5-domain suite with `code_quicksort` `tau=12.70`).
+- **RTX 5090 Site B honesty note:** All verified RTX 5090 numbers above are from **`job-498068c680`**. **KL parity was NOT run on Site B** (the BF16 reference bundle resides on Site A); all 3 greedy smoke prompts (`arith`, `code`, `json`) matched Plain character-for-character (`3/3` exact).
+- **Multi-domain means vs short/code-specific numbers:** All headline `c=1` callouts use realistic multi-domain averages/medians: PRO 6000 `274.60 tok/s` (5-domain mean, QAT `W4A16_NVFP4`), RTX 5090 `211.88 tok/s` (`(259.65 + 164.11) / 2` across code and prose prompts, `online_mxfp8`), PRO 4500 `186.80 tok/s` (5-domain mean, QAT `W4A16_NVFP4`), and DGX Spark GB10 `57.08` median / `50.50` mean (9-bridge `66c916c9` QAT `W4A16_NVFP4`; 10-bridge `47.36` med / `45.50` mean). On DGX Spark GB10, `382.99` at `c=32` is sum-decode (`344.44` aggregate wall).
+- **Drafter format tradeoffs (`online_mxfp8` vs QAT `W4A16_NVFP4`):**
+  - On bandwidth-bound **DGX Spark GB10** (`273 GB/s` LPDDR5X) and 82-SM **RTX PRO 4500** (`896 GB/s`), official QAT `W4A16_NVFP4` (`1.87 GB`) wins decisively across round latency, throughput, and VRAM headroom (`+32.2%` 5-domain mean on PRO 4500; `-5.3 ms/round` and `+13-17%` decode on GB10).
+  - On **RTX 5090** (`1,792 GB/s`), `online_mxfp8` adds only `+0.63 ms/round` while boosting `tau` (`4.72` vs `3.67` on code), winning every workload. On **RTX PRO 6000**, QAT `W4A16_NVFP4` leads 5-domain mean (`274.60` vs `245.17`) and `c=16` (`961.52`), while `online_mxfp8` leads `c=8` (`795.68`) and `2K` prefill (`5,068.6`).
+- **DFlash-2 logit scaling fix:** Omitted `output_multiplier` and `final_logit_softcapping` fields in `dflash_config` now default to `1.0` and `None` instead of inheriting the target model's `0.196116` multiplier and `20.0` softcap, fixing a `5.10x` logit shrink and unlocking full DFlash-2 acceptance across all four GPUs.

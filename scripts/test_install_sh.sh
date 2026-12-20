@@ -50,6 +50,7 @@ assert_cmd_lines_clean() {
   export_line="$(printf '%s\n' "$output" | grep -E 'Export core' || true)"
   run_line="$(printf '%s\n' "$output" | grep -E 'Serve core' || true)"
 
+  assert_contains "${label}: export sets expandable_segments" "$export_line" "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True"
   assert_not_contains "${label}: export has no --no-vision" "$export_line" "--no-vision"
   assert_not_contains "${label}: flare run has no --no-vision" "$run_line" "--no-vision"
   assert_contains "${label}: flare run targets <EXPORTED_CORE_DIR>" "$run_line" "<EXPORTED_CORE_DIR>"
@@ -97,7 +98,7 @@ fi
 
 printf '\n== 2. Profile: RTX PRO 6000 (97887 MiB, sm_120, x86_64) ==\n'
 OUT="$(run_dry "NVIDIA RTX PRO 6000 Blackwell Workstation Edition,97887,12.0" "x86_64")"
-assert_contains "pinned recipes commit 4faae971" "$OUT" "4faae971"
+assert_contains "pinned recipes commit 5e290d3c" "$OUT" "5e290d3c"
 assert_contains "PRO 6000 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
 assert_contains "PRO 6000 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
 assert_contains "PRO 6000 context 1048576" "$OUT" "--context 1048576"
@@ -139,12 +140,27 @@ assert_cmd_lines_clean "24 GB" "$OUT"
 printf '\n== 6. Profile: 16 GB Blackwell (16311 MiB, sm_120, x86_64) ==\n'
 OUT="$(run_dry "NVIDIA GeForce RTX 5060 Ti,16311,12.0" "x86_64")"
 assert_contains "16 GB rung 3.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-3.0bpw"
-assert_contains "16 GB drafter off (--no-mtp)" "$OUT" "--no-mtp"
+assert_contains "16 GB drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
+assert_contains "16 GB prefill-chunk-size 512" "$OUT" "--prefill-chunk-size 512"
 assert_contains "16 GB context 131072" "$OUT" "--context 131072"
 assert_contains "16 GB max-concurrency 4" "$OUT" "--max-concurrency 4"
+assert_contains "16 GB speculative-token-capacity 64" "$OUT" "--speculative-token-capacity 64"
+assert_contains "16 GB speculative-graph-budget 6" "$OUT" "--speculative-graph-budget 6"
+assert_contains "16 GB no-mtp-adaptive-verification" "$OUT" "--no-mtp-adaptive-verification"
 assert_contains "16 GB kv-cache-limit 32768" "$OUT" "--kv-cache-limit 32768"
-assert_not_contains "16 GB no assistant download" "$OUT" "Download drafter"
+assert_not_contains "16 GB default omits --no-mtp" "$OUT" "--no-mtp "
+assert_not_contains "16 GB nvfp4 omits --online-mxfp8" "$OUT" "--online-mxfp8"
 assert_cmd_lines_clean "16 GB" "$OUT"
+
+printf '\n== 6b. Profile: 16 GB Blackwell explicit --drafter off fallback ==\n'
+OUT="$(run_dry "NVIDIA GeForce RTX 5080,16303,12.0" "x86_64" --drafter off)"
+assert_contains "16 GB opt-out rung 3.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-3.0bpw"
+assert_contains "16 GB opt-out --no-mtp" "$OUT" "--no-mtp"
+assert_contains "16 GB opt-out kv-cache-limit 32768" "$OUT" "--kv-cache-limit 32768"
+assert_not_contains "16 GB opt-out no assistant download" "$OUT" "Download drafter"
+assert_not_contains "16 GB opt-out no speculative-token-capacity" "$OUT" "--speculative-token-capacity"
+assert_not_contains "16 GB opt-out no speculative-graph-budget" "$OUT" "--speculative-graph-budget"
+assert_cmd_lines_clean "16 GB opt-out" "$OUT"
 
 printf '\n== 7. Profile: DGX Spark GB10 (124610 MiB, sm_121, aarch64) ==\n'
 OUT="$(run_dry "NVIDIA GB10,124610,12.1" "aarch64")"

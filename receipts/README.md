@@ -32,7 +32,21 @@ Data-free EXL3 `mul1` (`out_scales_always`, `12` images / `768` scored positions
 
 ## 4. Verified 4-GPU Live Hyperflare 3-Axis Receipts (`flare run`, FP8 KV)
 
-Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified` @ `4faae971`, base `98b523e7`). Runtime: `NVIDIA/hyperflare-inference` (`main` @ `fa06ae29d`, benchmark runtime `95002af7`).
+Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified` @ `5e290d3c`, base `98b523e7`). Runtime: `NVIDIA/hyperflare-inference` (`main` @ `fa06ae29d`, benchmark runtime `95002af7`).
+
+### Verified 3.0 / 3.5 / 4.0 bpw DFlash-2 Self-Export Ladder (`5e290d3c`, RTX PRO 4500 `sm_120a`)
+
+Sanitized machine-readable and markdown receipts:
+- [`pro4500_3p0_3p5_4p0_df2_selfexport_ladder.md`](pro4500_3p0_3p5_4p0_df2_selfexport_ladder.md)
+- [`pro4500_3p0_3p5_4p0_df2_selfexport_ladder.json`](pro4500_3p0_3p5_4p0_df2_selfexport_ladder.json)
+
+Summary (`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, FP8 KV, 100 ms export PID VRAM sampling, 50 ms serve PID VRAM sampling, `0 MiB` serving drift):
+- **`3.0 bpw` + QAT `W4A16_NVFP4` DFlash-2 (`chunk=512`, `max_c=4`, `tok_cap=64`, `budget=6`):** `15.553 GiB` (`15,926 MiB`) export peak; `14.928 GiB` (`15,286 MiB`) serve at `16K` KV (`196.02 tok/s` 5-domain mean, `26.05-28.02 ms/r` steady, `c=4` `399.33`, `8K` prefill `1,971.5 tok/s`, `256`-pos KL `0.04554`, `86.72%` top-1); `15.029 GiB` (`15,390 MiB`) serve at `32K` KV (`192.14 tok/s` 5-domain mean, `26.56-28.58 ms/r` steady, `c=4` `341.01`, `8K` prefill `1,930.9 tok/s`, `256`-pos KL `0.04933`, `87.50%` top-1); `exl3_kv_pair_k3_stage1` (`8.55 us`) active in captured graphs.
+- **`3.5 bpw` + QAT `W4A16_NVFP4` DFlash-2 (`chunk=1024`, `max_c=8`, `tok_cap=128`, `budget=10`, `kv=32768`):** `18.029 GiB` (`18,462 MiB`) export peak; `16.932 GiB` (`17,338 MiB`) serve; `157.11 tok/s` 5-domain mean (`28.53-28.77 ms/r` steady); `c=4` `321.08` / `c=8` `381.72 tok/s`; `8K` prefill `1,904.8 tok/s`; `256`-pos KL `0.04622` (`88.67%` top-1); `exl3_kv_pair_k3p5_stage1` (`8.56 us`) active in captured graphs.
+- **`4.0 bpw` + QAT `W4A16_NVFP4` DFlash-2 (`chunk=1024`, `max_c=16`, `tok_cap=128`, `budget=12`, `kv=32768`):** `20.482 GiB` (`20,974 MiB`) export peak; `19.162 GiB` (`19,622 MiB`) serve; `168.27 tok/s` 5-domain mean (`27.98-29.12 ms/r` steady); `c=4` `343.79` / `c=8` `397.47` / `c=16` `386.62 tok/s`; `8K` prefill `1,904.8 tok/s`; `256`-pos KL `0.01663` (`89.06%` top-1); `exl3_kv_pair_k4_stage1` (`6.82 us`) active in captured graphs.
+- *Honest note:* 5-domain `tok/s` varies with greedy `tau` across prompts (`3.0 bpw` drew `tau=7.50` on `json_schema` vs `3.86` at `3.5 bpw` and `3.10` at `4.0 bpw`), while steady `ms/round` is bitrate-monotonic (`26.05-28.58` / `28.53-28.77` / `27.98-29.12 ms/r`).
+
+### Full 4-GPU Historical & Cross-GPU Reference Summary
 
 - **RTX PRO 6000 96 GB (`sm_120a`, 188 SMs, 1,792 GB/s):**
   - `job-ea347979c8` (`4.0 bpw` Plain): `75.41 tok/s` 5-domain mean (`13.26 ms`), `c=64` **`1,127.32 tok/s`**, `2K/8K/32K/64K` prefill `4,923.6 / 4,825.8 / 4,538.8 / 4,255.2 tok/s`, live KL `n=128` `0.01968` (`96.88%` top-1).
@@ -58,4 +72,4 @@ Pinned recipe fork: `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-
   - `66c916c9` Pareto (`3.0 / 4.0 / 5.0 / 6.0 bpw`, Plain + QAT `W4A16_NVFP4`): `4.0 bpw` 9-bridge (`gb10-tp1-202612190253`) `57.08` med / `50.50` mean (`78.02 ms/r`); 10-bridge `47.36` med / `45.50` mean (`77.85 ms/r`); Plain `c=32` `344.44 agg / 382.99 sum tok/s`; `n=256` med KL `0.00347 / 0.00169 / 0.00076 / 0.00068`.
   - `0aeccef7` (`4.0 bpw` Full 52-Layer Fused, `gb10-tp1-202612190621` / `gb10-tp1-202612190700`): Plain `15.94` (`c=32` `303.26`), DF2 `code_short` `99.88` (`tau=7.05`), `code_long4k` `91.18`, `2K/8K/32K` prefill **`1,103.2 / 1,088.3 / 1,041.1 tok/s`**, matched `n=128` live KL `0.02486` (`98.44%` top-1).
 
-*Pending live `aktor-verify` CLI seal: `aktor.json` stays `"status": "STAGING"` until `aktor-verify` seals a live `receipt.json` + `receipt.png` against `4faae971`. Unverified probes or runs without independent checks must not be committed here.*
+*Pending live `aktor-verify` CLI seal: `aktor.json` stays `"status": "STAGING"` until `aktor-verify` seals a live `receipt.json` + `receipt.png` against `5e290d3c`. Unverified probes or runs without independent checks must not be committed here.*

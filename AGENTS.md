@@ -17,7 +17,7 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 ## 2. Check out the pinned Hyperflare stack
 
 - `ENGINE_PIN.json` is the single source of truth for commit pins:
-  - Recipes: `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` commit `4faae971eda6077eaee77580416a987997c7a0aa` (short `4faae971`, base `98b523e7e895301ee818f5cd4db6949596aab555` / `98b523e7`).
+  - Recipes: `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` commit `5e290d3c436ac4b2a4351c5e885d8c1c9619502e` (short `5e290d3c`, base `98b523e7e895301ee818f5cd4db6949596aab555` / `98b523e7`).
   - Runtime: `NVIDIA/hyperflare-inference` branch `main` commit `fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da` (short `fa06ae29d`, benchmark runtime `95002af7`).
 - Confirm `git rev-parse HEAD` matches the pin before exporting or benchmarking. Stop on mismatch.
 - Sync the Python 3.12 environment (`uv sync`) inside `hyperflare-recipes` and build `flare` (`cargo build --release -p flare-cli`) inside `hyperflare-inference`.
@@ -42,13 +42,13 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 - Note: `muse_glimmer` already exports text-only; do NOT pass a nonexistent `--no-vision` flag to `ignition export`.
 - Export the Helios core manually (plain EXL3):
   ```bash
-  uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
     --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
   ```
-  Use `--kv-cache-dtype bf16` for exact KV logit parity checks. For 16 GB Blackwell GPUs, use `3.0 bpw` plain (`--no-mtp --context 131072 --max-concurrency 4`) and pass `--kv-cache-limit 32768` to `flare run`.
-- Export with live DFlash-2 speculative decoding (`block_size=16`, `--mtp-draft-tokens 15`): place either the official QAT `W4A16_NVFP4` assistant (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`, `1.87 GB`, recommended on bandwidth-bound GPUs such as DGX Spark GB10 and RTX PRO 4500) or the BF16 assistant (`meta-models/Muse-Glimmer-1.5-30B-assistant`, served via `--online-mxfp8`) at `<checkpoint>/assistant/`, omit `--no-mtp`, and pass `--mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16` (`10` on 24 GB GPUs; add `--online-mxfp8` only for BF16 `online_mxfp8`, never for QAT `NVFP4`):
+  Use `--kv-cache-dtype bf16` for exact KV logit parity checks. For 16 GB Blackwell GPUs, `./install.sh` now defaults to `3.0 bpw` + QAT `W4A16_NVFP4` DFlash-2 (`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, `--prefill-chunk-size 512 --max-concurrency 4 --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-token-capacity 64 --speculative-graph-budget 6 --context 131072`, with `--kv-cache-limit 32768` on `flare run`: `15.553 GiB` export peak, `15.029 GiB` serve at `32K` / `14.928 GiB` at `16K`). Keep `--drafter off` (`--no-mtp`, `13.793 GiB`) as the explicit plain opt-out fallback.
+- Export with live DFlash-2 speculative decoding (`block_size=16`, `--mtp-draft-tokens 15`): place either the official QAT `W4A16_NVFP4` assistant (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`, `1.87 GB`, recommended on 16-32 GB Blackwell GPUs and DGX Spark GB10) or the BF16 assistant (`meta-models/Muse-Glimmer-1.5-30B-assistant`, served via `--online-mxfp8`) at `<checkpoint>/assistant/`, omit `--no-mtp`, and pass `--mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16` (`6` on 16 GB with `--prefill-chunk-size 512 --speculative-token-capacity 64`; `10` on 24 GB GPUs; add `--online-mxfp8` only for BF16 `online_mxfp8`, never for QAT `NVFP4`):
   ```bash
-  uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
     --gpus 0 --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16 \
     --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
   ```

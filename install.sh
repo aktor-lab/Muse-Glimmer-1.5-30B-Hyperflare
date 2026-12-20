@@ -7,8 +7,8 @@ set -euo pipefail
 
 RECIPES_REPO="https://github.com/aktor-lab/hyperflare-recipes.git"
 RECIPES_BRANCH="feat/muse-glimmer-1p5-exl3-unified"
-RECIPES_COMMIT="4faae971eda6077eaee77580416a987997c7a0aa"
-RECIPES_SHORT="4faae971"
+RECIPES_COMMIT="5e290d3c436ac4b2a4351c5e885d8c1c9619502e"
+RECIPES_SHORT="5e290d3c"
 
 RUNTIME_REPO="https://github.com/NVIDIA/hyperflare-inference.git"
 RUNTIME_COMMIT="fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da"
@@ -24,6 +24,8 @@ USER_RUNG=""
 USER_DRAFTER=""
 USER_CONTEXT=""
 USER_MAX_CONCURRENCY=""
+USER_PREFILL_CHUNK_SIZE=""
+USER_SPECULATIVE_TOKEN_CAPACITY=""
 USER_KV_CACHE_LIMIT=""
 USER_KV_CACHE_LIMIT_SET=0
 USER_MEMORY_LIMIT=""
@@ -49,9 +51,11 @@ Options:
   --export-only                  Download, build, and export the core, then exit without starting flare run
   --rung <R>                     EXL3 target rung: 3.0 | 3.5 | 4.0 | 5.0 | 6.0
   --drafter <D>                  DFlash-2 drafter: nvfp4 | mxfp8 | bf16 | off
-  --context <N>                  Max context length in tokens (e.g. 131072, 262144, 1048576)
-  --max-concurrency <N>          Max concurrent sequences
-  --kv-cache-limit <MODE|N>      Pass --kv-cache-limit to flare run (e.g. memory, 32768)
+  --context <N>                     Max context length in tokens (e.g. 131072, 262144, 1048576)
+  --max-concurrency <N>             Max concurrent sequences
+  --prefill-chunk-size <N>          Prefill chunk size in tokens (e.g. 512, 1024)
+  --speculative-token-capacity <N>  DFlash-2 speculative token capacity (e.g. 64, 128)
+  --kv-cache-limit <MODE|N>         Pass --kv-cache-limit to flare run (e.g. memory, 32768)
   --memory-limit <SIZE>          Pass --memory-limit to flare run (e.g. 96G)
   --prefix-cache-memory <SIZE>   Pass --prefix-cache-memory to flare run (e.g. 16G)
   --prefix-cache-disk <DIR>      Pass --prefix-cache-disk to flare run
@@ -177,6 +181,16 @@ while [[ $# -gt 0 ]]; do
       USER_MAX_CONCURRENCY="$2"
       shift 2
       ;;
+    --prefill-chunk-size)
+      require_value "$1" "$#"
+      USER_PREFILL_CHUNK_SIZE="$2"
+      shift 2
+      ;;
+    --speculative-token-capacity)
+      require_value "$1" "$#"
+      USER_SPECULATIVE_TOKEN_CAPACITY="$2"
+      shift 2
+      ;;
     --kv-cache-limit)
       require_value "$1" "$#"
       USER_KV_CACHE_LIMIT="$2"
@@ -248,6 +262,12 @@ fi
 if [[ -n "$USER_MAX_CONCURRENCY" ]]; then
   [[ "$USER_MAX_CONCURRENCY" =~ ^[0-9]+$ && "$USER_MAX_CONCURRENCY" -gt 0 ]] || die "--max-concurrency must be a positive integer (got '${USER_MAX_CONCURRENCY}')."
 fi
+if [[ -n "$USER_PREFILL_CHUNK_SIZE" ]]; then
+  [[ "$USER_PREFILL_CHUNK_SIZE" =~ ^[0-9]+$ && "$USER_PREFILL_CHUNK_SIZE" -gt 0 ]] || die "--prefill-chunk-size must be a positive integer (got '${USER_PREFILL_CHUNK_SIZE}')."
+fi
+if [[ -n "$USER_SPECULATIVE_TOKEN_CAPACITY" ]]; then
+  [[ "$USER_SPECULATIVE_TOKEN_CAPACITY" =~ ^[0-9]+$ && "$USER_SPECULATIVE_TOKEN_CAPACITY" -gt 0 ]] || die "--speculative-token-capacity must be a positive integer (got '${USER_SPECULATIVE_TOKEN_CAPACITY}')."
+fi
 
 # Detect architecture and GPU.
 if [[ -n "${MUSE_INSTALL_MOCK_ARCH:-}" ]]; then
@@ -295,6 +315,8 @@ GPU_NAME_UPPER="${GPU_NAME^^}"
 AUTO_KV_DTYPE="fp8"
 AUTO_DRAFT_TOKENS="15"
 AUTO_GRAPH_BUDGET=""
+AUTO_PREFILL_CHUNK_SIZE=""
+AUTO_SPECULATIVE_TOKEN_CAPACITY=""
 AUTO_KV_CACHE_LIMIT=""
 KV_NOTE=""
 TIPS=()
@@ -339,14 +361,17 @@ elif (( 10#$GPU_MEM_MIB >= 22000 )); then
 elif (( 10#$GPU_MEM_MIB >= 14500 )); then
   PROFILE_NAME="16 GB Blackwell (sm_120)"
   AUTO_RUNG="3.0"
-  AUTO_DRAFTER="off"
-  AUTO_GRAPH_BUDGET=""
+  AUTO_DRAFTER="nvfp4"
+  AUTO_PREFILL_CHUNK_SIZE="512"
+  AUTO_SPECULATIVE_TOKEN_CAPACITY="64"
+  AUTO_GRAPH_BUDGET="6"
   AUTO_MAX_CONCURRENCY="4"
   AUTO_CONTEXT="131072"
   AUTO_KV_CACHE_LIMIT="32768"
-  KV_NOTE="capped at 32768 tokens (verified 13.793 GiB < 14.5 GiB gate; text-only export)"
+  KV_NOTE="capped at 32768 tokens (verified 15.553 GiB export peak, 15.029 GiB serve @ 32K / 14.928 GiB @ 16K)"
+  TIPS+=("Tip (16 GB): pass --drafter off for plain EXL3 (--no-mtp, 13.793 GiB peak VRAM) or --kv-cache-limit 16384 for 14.928 GiB serving.")
 else
-  die "Insufficient VRAM on '${GPU_NAME}' (${GPU_MEM_MIB} MiB). Minimum supported is 14,500 MiB (16 GB Blackwell tier with 3.0 bpw plain)."
+  die "Insufficient VRAM on '${GPU_NAME}' (${GPU_MEM_MIB} MiB). Minimum supported is 14,500 MiB (16 GB Blackwell tier with 3.0 bpw + QAT W4A16_NVFP4 DFlash-2 or --drafter off)."
 fi
 
 # Apply user overrides.
@@ -354,6 +379,8 @@ RUNG="${USER_RUNG:-$AUTO_RUNG}"
 DRAFTER="${USER_DRAFTER:-$AUTO_DRAFTER}"
 CONTEXT="${USER_CONTEXT:-$AUTO_CONTEXT}"
 MAX_CONCURRENCY="${USER_MAX_CONCURRENCY:-$AUTO_MAX_CONCURRENCY}"
+PREFILL_CHUNK_SIZE="${USER_PREFILL_CHUNK_SIZE:-$AUTO_PREFILL_CHUNK_SIZE}"
+SPECULATIVE_TOKEN_CAPACITY="${USER_SPECULATIVE_TOKEN_CAPACITY:-$AUTO_SPECULATIVE_TOKEN_CAPACITY}"
 KV_DTYPE="$AUTO_KV_DTYPE"
 if [[ "$USER_KV_CACHE_LIMIT_SET" -eq 1 ]]; then
   KV_CACHE_LIMIT="$USER_KV_CACHE_LIMIT"
@@ -367,7 +394,9 @@ PREFIX_CACHE_DISK="$USER_PREFIX_CACHE_DISK"
 DRAFT_TOKENS="$AUTO_DRAFT_TOKENS"
 GRAPH_BUDGET="$AUTO_GRAPH_BUDGET"
 if [[ "$DRAFTER" != "off" && -z "$GRAPH_BUDGET" ]]; then
-  if (( 10#$GPU_MEM_MIB < 28000 )); then
+  if (( 10#$GPU_MEM_MIB < 22000 )); then
+    GRAPH_BUDGET="6"
+  elif (( 10#$GPU_MEM_MIB < 28000 )); then
     GRAPH_BUDGET="10"
   else
     GRAPH_BUDGET="16"
@@ -475,9 +504,15 @@ LOGS_DIR="${WORKDIR_ABS}/logs"
 
 # Build exact ignition export and flare run command arrays.
 EXPORT_CMD=(
+  env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
   uv run --directory "$RECIPES_DIR" ignition export "$MODEL_DIR"
   --gpus "$GPU"
   --kv-cache-dtype "$KV_DTYPE"
+)
+if [[ -n "$PREFILL_CHUNK_SIZE" ]]; then
+  EXPORT_CMD+=(--prefill-chunk-size "$PREFILL_CHUNK_SIZE")
+fi
+EXPORT_CMD+=(
   --max-concurrency "$MAX_CONCURRENCY"
   --context "$CONTEXT"
 )
@@ -487,6 +522,11 @@ else
   EXPORT_CMD+=(
     --mtp-draft-tokens "$DRAFT_TOKENS"
     --no-mtp-adaptive-verification
+  )
+  if [[ -n "$SPECULATIVE_TOKEN_CAPACITY" ]]; then
+    EXPORT_CMD+=(--speculative-token-capacity "$SPECULATIVE_TOKEN_CAPACITY")
+  fi
+  EXPORT_CMD+=(
     --speculative-graph-budget "$GRAPH_BUDGET"
   )
   if [[ "$DRAFTER_ONLINE_MXFP8" -eq 1 ]]; then
@@ -657,7 +697,7 @@ if [[ -n "$DRAFTER_REPO" ]]; then
 fi
 
 # 5. Reuse exported core via profile stamp file or run ignition export.
-PROFILE_KEY="rung=${RUNG}|drafter=${DRAFTER}|context=${CONTEXT}|max_concurrency=${MAX_CONCURRENCY}|kv_dtype=${KV_DTYPE}|graph_budget=${GRAPH_BUDGET}|draft_tokens=${DRAFT_TOKENS}|gpu=${GPU}|gpu_cc=${GPU_CC}|recipes=${RECIPES_COMMIT}|runtime=${RUNTIME_COMMIT}"
+PROFILE_KEY="rung=${RUNG}|drafter=${DRAFTER}|context=${CONTEXT}|max_concurrency=${MAX_CONCURRENCY}|prefill_chunk=${PREFILL_CHUNK_SIZE}|spec_tok_cap=${SPECULATIVE_TOKEN_CAPACITY}|kv_dtype=${KV_DTYPE}|graph_budget=${GRAPH_BUDGET}|draft_tokens=${DRAFT_TOKENS}|gpu=${GPU}|gpu_cc=${GPU_CC}|recipes=${RECIPES_COMMIT}|runtime=${RUNTIME_COMMIT}"
 PROFILE_HASH="$(compute_hash "$PROFILE_KEY")"
 STAMP_FILE="${CORES_DIR}/${PROFILE_HASH}.core_path"
 CORE_DIR=""

@@ -23,10 +23,10 @@ Back to [`README.md`](../README.md) · Fidelity receipts & VRAM budgets: [`BENCH
 Verify every checkout against [`ENGINE_PIN.json`](../ENGINE_PIN.json):
 
 ```bash
-# 1. Clone pinned hyperflare-recipes branch with native dense EXL3 trellis_linear + unified 19-kernel muse_glimmer recipe
+# 1. Clone pinned hyperflare-recipes branch with native dense EXL3 trellis_linear + unified muse_glimmer recipe
 git clone --branch feat/muse-glimmer-1p5-exl3-unified https://github.com/aktor-lab/hyperflare-recipes.git
 cd hyperflare-recipes
-git rev-parse HEAD   # must print 4faae971eda6077eaee77580416a987997c7a0aa
+git rev-parse HEAD   # must print 5e290d3c436ac4b2a4351c5e885d8c1c9619502e
 uv sync              # installs ignition[prepare], flashinfer/b12x, and torch cu132
 
 # 2. Clone and build the native Rust Helios CLI (flare)
@@ -92,7 +92,7 @@ hf download aktor-lab/Muse-Glimmer-1.5-30B-assistant-EXL3-6.0bpw \
 
 ### Single-GPU Plain EXL3 (FP8 KV Cache - Recommended Default)
 
-Works across 24-32 GB (RTX 5090, RTX PRO 4500), 96 GB (RTX PRO 6000), and 121 GiB (DGX Spark GB10). There is no `--no-vision` flag in `ignition export`: `muse_glimmer` already exports text-only. For 16 GB consumer GPUs, use `3.0 bpw` with `--no-mtp`, `--context 131072`, `--max-concurrency 4`, and pass `--kv-cache-limit 32768` to `flare run` (matching the verified `13.793 GiB` `< 14.5 GiB` peak PID VRAM gate on RTX PRO 4500).
+Works across 16 GB (RTX 5060 Ti / 5070 Ti / 5080), 24-32 GB (RTX 5090, RTX PRO 4500), 96 GB (RTX PRO 6000), and 121 GiB (DGX Spark GB10). Always set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` during export. There is no `--no-vision` flag in `ignition export`: `muse_glimmer` already exports text-only. For 16 GB consumer GPUs, the recommended profile is `3.0 bpw` + QAT `W4A16_NVFP4` DFlash-2 with `--prefill-chunk-size 512 --max-concurrency 4 --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-token-capacity 64 --speculative-graph-budget 6 --context 131072` and `--kv-cache-limit 32768` on `flare run` (`15.553 GiB` export peak, `15.029 GiB` serve at `32K` / `14.928 GiB` at `16K`). For plain `--no-mtp` opt-out on 16 GB GPUs (`13.793 GiB` peak VRAM), pass `--no-mtp` instead of the DFlash-2 flags.
 
 Note that `ignition export` prints `Exported cache entry: <EXPORTED_CORE_DIR>` when it finishes. Pass that `<EXPORTED_CORE_DIR>` path (not `../weights/...`) to `flare run`:
 
@@ -100,7 +100,7 @@ Note that `ignition export` prints `Exported cache entry: <EXPORTED_CORE_DIR>` w
 cd ./hyperflare-recipes
 
 # Export Helios core (TP1, FP8 KV cache, 256K context)
-uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --gpus 0 \
   --no-mtp \
   --kv-cache-dtype fp8 \
@@ -158,7 +158,7 @@ hf download meta-models/Muse-Glimmer-1.5-30B-assistant \
 
 # Export with live DFlash-2 (omit --no-mtp, pass --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16)
 # Add --online-mxfp8 only when using the BF16 assistant (Option B); do NOT pass it for QAT NVFP4 (Option A).
-uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --gpus 0 \
   --mtp-draft-tokens 15 \
   --no-mtp-adaptive-verification \
@@ -166,6 +166,18 @@ uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --kv-cache-dtype fp8 \
   --max-concurrency 8 \
   --context 262144
+
+# 16 GB Blackwell self-export (3.0 bpw + QAT W4A16_NVFP4 DFlash-2: 15.553 GiB export peak, 15.029 GiB serve @ 32K)
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-3.0bpw \
+  --gpus 0 \
+  --kv-cache-dtype fp8 \
+  --prefill-chunk-size 512 \
+  --max-concurrency 4 \
+  --context 131072 \
+  --mtp-draft-tokens 15 \
+  --no-mtp-adaptive-verification \
+  --speculative-token-capacity 64 \
+  --speculative-graph-budget 6
 
 # Serve the exported Helios core
 # Replace <EXPORTED_CORE_DIR> with the path printed after "Exported cache entry:"

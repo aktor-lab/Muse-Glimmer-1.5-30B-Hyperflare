@@ -30,7 +30,8 @@ git clone https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.git && cd
 
 - **RTX PRO 6000 / >= 80 GiB (`sm_120`):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `1M` context (`1048576`), `max-concurrency 16` (auto-fills `~75 GiB` = `~11.8M` FP8 KV pool).
 - **32 GB Blackwell (`RTX 5090` / `RTX PRO 4500`, `sm_120`):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context (`262144`), `max-concurrency 8` (auto-fills `~12.7 GiB` = `~1.89M` FP8 KV pool; prints tip for optional `--drafter mxfp8` on RTX 5090).
-- **24 GB Blackwell (`sm_120`):** `3.5 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context, `max-concurrency 4` (`--speculative-graph-budget 10`). **16 GB Blackwell (`RTX 5060 Ti / 5070 Ti / 5080`):** `3.0 bpw` plain (`--no-mtp`), `128K` context, `max-concurrency 4`, `--kv-cache-limit 32768` (`13.793 GiB` `< 14.5 GiB` gate).
+- **24 GB Blackwell (`sm_120`):** `3.5 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context, `max-concurrency 4` (`--speculative-graph-budget 10`).
+- **16 GB Blackwell (`RTX 5060 Ti / 5070 Ti / 5080`, `sm_120`):** `3.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, `--prefill-chunk-size 512`, `128K` context, `max-concurrency 4`, `--speculative-token-capacity 64`, `--speculative-graph-budget 6`, `--kv-cache-limit 32768` (`15.553 GiB` export peak, `15.029 GiB` serve at `32K` / `14.928 GiB` at `16K`; pass `--drafter off` for plain `--no-mtp` at `13.793 GiB`).
 - **DGX Spark GB10 121 GiB (`sm_121` / Arm64):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context, `max-concurrency 8` (`~2.10M` FP8 KV pool default; use `--kv-cache-limit memory --memory-limit 96G` for `~12M` shared KV pool).
 
 **Common overrides:**
@@ -50,7 +51,7 @@ git clone https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.git && cd
 ```bash
 # Step 1: Clone pinned recipe branch and build native Rust Helios `flare` CLI
 git clone --branch feat/muse-glimmer-1p5-exl3-unified https://github.com/aktor-lab/hyperflare-recipes.git
-cd hyperflare-recipes && git checkout 4faae971 && uv sync && cd ..
+cd hyperflare-recipes && git checkout 5e290d3c && uv sync && cd ..
 
 git clone https://github.com/NVIDIA/hyperflare-inference.git
 cd hyperflare-inference && git checkout --detach fa06ae29d && cargo build --release -p flare-cli && cd ..
@@ -67,16 +68,16 @@ hf download meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant \
 **Step 3: Export & serve** (`ignition export` prints `Exported cache entry: <EXPORTED_CORE_DIR>`; pass that exported core directory to `flare run`, not `./weights/...`. There is no `--no-vision` flag because `muse_glimmer` already exports text-only):
 
 ```bash
-# Fast DFlash-2 mode (recommended for 24+ GB GPUs & DGX Spark)
-uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
+# Fast DFlash-2 mode (recommended for 16+ GB GPUs & DGX Spark; for 16 GB add --prefill-chunk-size 512 --max-concurrency 4 --speculative-token-capacity 64 --speculative-graph-budget 6 on 3.0bpw and --kv-cache-limit 32768 on flare run)
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
   --gpus 0 --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16 \
   --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
 ./hyperflare-inference/target/release/flare run <EXPORTED_CORE_DIR> --gpus 0 --host 127.0.0.1 --port 8000
 ```
 
 ```bash
-# Plain mode (--no-mtp, smallest VRAM; for 16 GB cards use 3.0bpw, --context 131072, --max-concurrency 4, and --kv-cache-limit 32768)
-uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
+# Plain opt-out mode (--no-mtp, smallest VRAM; 13.793 GiB on 3.0bpw with --context 131072 --max-concurrency 4 and --kv-cache-limit 32768)
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run --directory ./hyperflare-recipes ignition export "$PWD/weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw" \
   --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
 ./hyperflare-inference/target/release/flare run <EXPORTED_CORE_DIR> --gpus 0 --host 127.0.0.1 --port 8000
 ```
@@ -95,7 +96,7 @@ Paste this into **Claude Code, Codex, Cursor, Antigravity, or OpenCode**:
 Set up and run Muse-Glimmer-1.5-30B EXL3 on Hyperflare locally using https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.
 Follow AGENTS.md and ENGINE_PIN.json strictly: check GPU compute_cap (>=12.0), CUDA (>=13.0), Python 3.12, and free disk (>=25 GB / >=32 GB with DFlash-2) first;
 never modify drivers/CUDA or run sudo without asking; run ./install.sh --dry-run to confirm the auto-selected profile, then run ./install.sh
-(which pins aktor-lab/hyperflare-recipes@4faae971 and NVIDIA/hyperflare-inference@fa06ae29d, exports the core, and launches flare run <EXPORTED_CORE_DIR>);
+(which pins aktor-lab/hyperflare-recipes@5e290d3c and NVIDIA/hyperflare-inference@fa06ae29d, exports the core, and launches flare run <EXPORTED_CORE_DIR>);
 smoke test /v1/models and /v1/chat/completions; then run aktor-verify against the live server and report the receipt.png path and verified numbers.
 ```
 
@@ -107,7 +108,12 @@ Realistic multi-domain `c=1` throughput (`4.0 bpw` + DFlash-2, FP8 KV; not synth
 
 - **RTX PRO 6000 96 GB (`sm_120a`, QAT `W4A16_NVFP4`):** **`274.6 tok/s`** 5-domain mean (`tau=4.55`, `16.52 ms/r`) · `1,127 tok/s` plain `c=64` · `5,069 tok/s` `2K` prefill (`4,255` at `64K`).
 - **RTX 5090 32 GB (`sm_120a`, `online_mxfp8`, `job-498068c680`):** **`211.9 tok/s`** 4-prompt mean (`259.7` code / `164.1` prose, `18.01 ms/r`) · `692 tok/s` plain `c=32` · `3,380 tok/s` `2K` prefill.
-- **RTX PRO 4500 32 GB (`sm_120a`, QAT `W4A16_NVFP4`, locked 5-domain suite):** **`156.8 tok/s`** mean (`171.5` med, `3.24x`, `tau=4.31`, `27.36 ms/r`) vs Plain `48.5 tok/s` (`48.46` mean, `c=16` `374.6`) · `c=8` `335.2` / `c=16` `437.2` · `2K/8K/32K` prefill `2,049 / 1,932 / 1,914` · `1,581,056` KV tokens (`1,925,120` Plain), `609/609` prefix hits (matches PRO 6000 `274.6 tok/s` / `16.52 ms/r` on the exact same locked 5-domain suite; plus `3.0 bpw --no-vision` passing the `< 14.5 GiB` 16 GB gate at **`13.793 GiB`**).
+- **RTX PRO 4500 32 GB (`sm_120a`, QAT `W4A16_NVFP4`, `5e290d3c` self-export ladder):**
+  - **`3.0 bpw` (16 GB consumer self-export & serve):** **`15.553 GiB`** export peak, **`14.928 GiB`** serve at `16K` / **`15.029 GiB`** at `32K` KV (zero VRAM drift), **`196.02` / `192.14 tok/s`** 5-domain mean (`26.05-28.58 ms/r` steady), `c=4` **`399.33` / `341.01 tok/s`**, `8K` prefill **`1,971.5` / `1,930.9 tok/s`**, `256`-pos KL `0.04554` / `0.04933`.
+  - **`3.5 bpw` (24 GB class):** **`18.029 GiB`** export peak, **`16.932 GiB`** serve (`32K`), **`157.11 tok/s`** 5-domain mean (`28.53-28.77 ms/r` steady), `c=4` `321.08` / `c=8` **`381.72 tok/s`**, `8K` prefill `1,904.8 tok/s`, `256`-pos KL `0.04622`.
+  - **`4.0 bpw` (24-32 GB workstation):** **`20.482 GiB`** export peak, **`19.162 GiB`** serve (`32K`), **`168.27 tok/s`** 5-domain mean (`27.98-29.12 ms/r` steady), `c=4` `343.79` / `c=8` **`397.47`** / `c=16` `386.62 tok/s`, `8K` prefill `1,904.8 tok/s`, `256`-pos KL **`0.01663`**.
+  - Prior locked 5-domain baseline (`4faae971`, `4.0 bpw`): **`156.8 tok/s`** mean (`171.5` med, `3.24x`, `tau=4.31`, `27.36 ms/r`) vs Plain `48.5 tok/s` (`c=16` `437.2` DF2 / `374.6` Plain, `1,581,056` KV tokens, `609/609` prefix hits).
+  - *Honest `tau` note:* 5-domain `tok/s` varies with greedy `tau` across prompts (`3.0 bpw` drew `tau=7.50` on `json_schema` vs `3.86` at `3.5 bpw` and `3.10` at `4.0 bpw`), while steady `ms/round` is bitrate-monotonic (`26.05-28.58` / `28.53-28.77` / `27.98-29.12 ms/r`).
 - **DGX Spark GB10 121 GiB (`sm_121a`, QAT `W4A16_NVFP4`):** **`57.1 tok/s` median / `50.5 tok/s` mean** (9-bridge `c=8`, `78.02 ms/r`; 10-bridge `47.4` med / `45.5` mean, `77.85 ms/r`) · `344 agg / 383 sum tok/s` plain `c=32` · `1,103 tok/s` `2K` prefill.
 
 See the full 4-GPU 3-axis benchmark matrix below and **[`BENCHMARKS.md`](BENCHMARKS.md)** for complete fidelity receipts and VRAM budgets.
@@ -126,7 +132,10 @@ All numbers below were measured end-to-end on native Rust `flare run` (Helios ru
 | **RTX 5090 32 GB** (`sm_120a`, 170 SMs, 1,792 GB/s) | **`4.0 bpw` + DFlash-2 `online_mxfp8`** (`job-498068c680`) | **`211.88`** 4-prompt mean (`18.01 ms/r`) | `259.65` code (`tau=4.72`) / `164.11` prose (`tau=2.91`) | `c=8`: **`650.94`** (`tau=10.77`) | `3,380` / `3,303` / `3,118` / n/a | Verified `job-498068c680`; 3/3 smoke exact vs Plain; **no KL parity run on Site B** |
 | **RTX 5090 32 GB** (`sm_120a`, 170 SMs, 1,792 GB/s) | **`4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`job-498068c680`) | `180.95` 4-prompt mean (`17.38 ms/r`) | `208.25` code (`tau=3.67`) / `153.65` prose (`tau=2.62`) | `c=8`: `602.01` (`tau=9.31`) | `3,351` / `3,266` / `3,099` / n/a | Repeated fixed-256: `727.70` NVFP4 / `753.62` MXFP8 (distinct from diverse chat) |
 | **RTX 5090 32 GB** (`sm_120a`, 170 SMs, 1,792 GB/s) | **`4.0 bpw` Plain** (`--no-mtp`, `job-498068c680`) | `74.42` 4-prompt mean (`13.63 ms/tok`) | `74.47` code / `74.37` prose | `c=8`: `384.71` · `c=16`: `558.10` · **`c=32`: `691.58`** | `3,360` / `3,276` / `3,096` / n/a | `32,065 MiB` auto-sized KV pool; 0 OOM |
-| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`3.0 bpw` Plain `--no-vision`** (16 GB gate) | `50.93` stream (`19.63 ms` ITL) | n/a (plain) | `c=4`: **`169.95`** | `1,998.5` / **`2,042.9`** / `1,997.9` / n/a | **`13.793 GiB` peak PID VRAM (PASS `< 14.5 GiB`)**, `n=256` med KL `0.00383` |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`3.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`5e290d3c`, 16 GB self-export, `kv=16K / 32K`) | **`196.02` / `192.14`** 5-dom mean (`tau=6.09`, **`26.05-28.58 ms/r`** steady) | `301.6` / `295.3` `quicksort` | `c=4`: **`399.33`** (`16K`) / `341.01` (`32K`) | `1,932.9` / **`1,971.5`** (`16K`) · `1,891.8` / `1,930.9` (`32K`) | **`15.553 GiB`** export peak; **`14.928 GiB`** (`16K`) / **`15.029 GiB`** (`32K`) serve; `n=256` KL `0.04554` / `0.04933` (`86.72%` / `87.50%` top-1) |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`3.5 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`5e290d3c`, `kv=32K`) | `157.11` 5-dom mean (`tau=5.33`, `28.53-28.77 ms/r` steady) | `279.7` `quicksort` | `c=4`: `321.08` · `c=8`: **`381.72`** | `1,725.4` / `1,904.8` / n/a / n/a | **`18.029 GiB`** export peak; **`16.932 GiB`** serve; `n=256` KL `0.04622` (`88.67%` top-1); `k3p5_stage1` active |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`5e290d3c`, `kv=32K`) | `168.27` 5-dom mean (`tau=5.21`, `27.98-29.12 ms/r` steady) | `299.9` `quicksort` | `c=4`: `343.79` · `c=8`: **`397.47`** · `c=16`: `386.62` | `1,724.7` / `1,904.8` / n/a / n/a | **`20.482 GiB`** export peak; **`19.162 GiB`** serve; `n=256` KL **`0.01663`** (`89.06%` top-1); `k4_stage1` active |
+| **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`3.0 bpw` Plain `--no-vision`** (16 GB opt-out gate) | `50.93` stream (`19.63 ms` ITL) | n/a (plain) | `c=4`: **`169.95`** | `1,998.5` / **`2,042.9`** / `1,997.9` / n/a | **`13.793 GiB` peak PID VRAM (PASS `< 14.5 GiB`)**, `n=256` med KL `0.00383` |
 | **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`3.5 bpw` + DFlash-2 QAT `W4A16_NVFP4`** | `153.06` 5-dom mean (`tau=5.85`, `35.75 ms/r`) | `255.4` code (`tau=13.14`) | `c=8`: `325.06` (`tau=6.05`) | `1,471.6` / `1,915.5` / `1,851.5` / n/a | `16.86 GiB` loaded (native fractional `mul1`), med KL `0.00270` |
 | **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`** (`d=15`, locked 5-dom) | **`156.82`** mean / `171.51` med (`3.24x`, `tau=4.31`, **`27.36 ms/r`**) | `336.03` short med | `c=8`: `335.15` · `c=16`: **`437.16`** | `2,048.8` / `1,931.8` / `1,914.2` / n/a | `18.41 GiB` loaded (`1,581,056` KV tok, `609/609` prefix hits); same locked 5-dom suite as PRO 6000 (`274.60` / `16.52 ms/r`) |
 | **RTX PRO 4500 32 GB** (`sm_120a`, 82 SMs, 896 GB/s) | **`4.0 bpw` Plain** (`--no-mtp`, locked 5-dom) | `48.46` mean (`48.53` med, `20.64 ms/r`) | `48.07` short med | `c=8`: `253.96` · `c=16`: `374.58` | `2,055.6` / `1,997.8` / `1,891.4` / n/a | `16.22 GiB` loaded (`1,925,120` KV tok, `609/609` prefix hits); `n=128` med KL `0.00218`, `top1=98.44%` |
@@ -148,6 +157,7 @@ All numbers below were measured end-to-end on native Rust `flare run` (Helios ru
   - On **RTX 5090** (`1,792 GB/s`), `online_mxfp8` adds only `+0.63 ms/round` while boosting `tau` (`4.72` vs `3.67` on code), winning every workload. On **RTX PRO 6000**, QAT `W4A16_NVFP4` leads 5-domain mean (`274.60` vs `245.17`) and `c=16` (`961.52`), while `online_mxfp8` leads `c=8` (`795.68`) and `2K` prefill (`5,068.6`).
 - **Prompt-Suite & `ms/round` Apples-to-Apples Note:** Plain `c=1` on RTX PRO 6000 (`75.41 tok/s`, `13.26 ms`) and RTX 5090 (`74.42 tok/s`, `13.63 ms`) match within `1.3%` on their identical `1,792 GB/s` GDDR7 bus. For DFlash-2, per-round latency scales cleanly with hardware (`16.52 ms/r` PRO 6000, `17.38-18.01 ms/r` RTX 5090 before the unified `kv_pair` + `head_norm_rope_qk` kernels, `30.31-33.33 ms/r` PRO 4500 at `896 GB/s`, `78.02 ms/r` DGX Spark at `273 GB/s`), while headline `tok/s` differs across GPUs because each overnight run used a different prompt suite (`tau=4.55` PRO 6000 5-domain, `tau=3.82` RTX 5090 harder 2-code+2-prose suite, `tau=6.47` PRO 4500 easier 5-domain suite with `code_quicksort` `tau=12.70`).
 - **DFlash-2 logit scaling fix:** Omitted `output_multiplier` and `final_logit_softcapping` fields in `dflash_config` now default to `1.0` and `None` instead of inheriting the target model's `0.196116` multiplier and `20.0` softcap, fixing a `5.10x` logit shrink and unlocking full DFlash-2 acceptance across all four GPUs.
+- **Bitrate-monotonic `ms/round` vs greedy `tau` on the `5e290d3c` ladder:** On the verified `3.0 / 3.5 / 4.0 bpw` DFlash-2 self-export ladder (`receipts/pro4500_3p0_3p5_4p0_df2_selfexport_ladder.md`), 5-domain `tok/s` varies with greedy `tau` (`3.0 bpw` drew `tau=7.50` on `json_schema` vs `3.86` at `3.5 bpw` and `3.10` at `4.0 bpw`), while steady `ms/round` scales monotonically with bitrate (`26.05-28.58` / `28.53-28.77` / `27.98-29.12 ms/r`). All three rungs run active multi-bitrate fused K+V kernels (`exl3_kv_pair_k3_stage1`, `k3p5_stage1`, `k4_stage1`) with `0 MiB` serving VRAM drift.
 
 ---
 
@@ -155,7 +165,7 @@ All numbers below were measured end-to-end on native Rust `flare run` (Helios ru
 
 Collection: **[`aktor-lab/muse-glimmer-15-30b-exl3`](https://huggingface.co/collections/aktor-lab/muse-glimmer-15-30b-exl3-6b25c3b6fa481a4771dceb0d)**
 
-All 5 EXL3 target rungs (`6.0 / 5.0 / 4.0 / 3.5 / 3.0 bpw`, `-cb mul1 -hb 6 -eb 16 -vb 16`) for the 29.78B dense hybrid SWA-2048/Global NoPE multimodal transformer (`1M` max context) and all 3 calibrated EXL3 DFlash-2 drafters (`4.0bpw-mixed`, `5.0bpw`, `6.0bpw`) are **live on Hugging Face**. Under our **[`aktor-lab/hyperflare-recipes`](https://github.com/aktor-lab/hyperflare-recipes)** recipe (`feat/muse-glimmer-1p5-exl3-unified` @ `4faae971`), EXL3 weights execute zero-copy through native `b12x.gemm.trellis_linear` Blackwell kernels (`sm_120` / `sm_121`; pre-Blackwell GPUs unsupported) with zero runtime `exllamav3_ext` dependency, preserving all **`809/809` BF16 ViT-G/14 vision tensors** untouched on disk (`vision_bits in {6, 16}` supported).
+All 5 EXL3 target rungs (`6.0 / 5.0 / 4.0 / 3.5 / 3.0 bpw`, `-cb mul1 -hb 6 -eb 16 -vb 16`) for the 29.78B dense hybrid SWA-2048/Global NoPE multimodal transformer (`1M` max context) and all 3 calibrated EXL3 DFlash-2 drafters (`4.0bpw-mixed`, `5.0bpw`, `6.0bpw`) are **live on Hugging Face**. Under our **[`aktor-lab/hyperflare-recipes`](https://github.com/aktor-lab/hyperflare-recipes)** recipe (`feat/muse-glimmer-1p5-exl3-unified` @ `5e290d3c`), EXL3 weights execute zero-copy through native `b12x.gemm.trellis_linear` Blackwell kernels (`sm_120` / `sm_121`; pre-Blackwell GPUs unsupported) with zero runtime `exllamav3_ext` dependency, preserving all **`809/809` BF16 ViT-G/14 vision tensors** untouched on disk (`vision_bits in {6, 16}` supported).
 
 ### EXL3 Target Rungs (`-cb mul1 -hb 6 -eb 16 -vb 16`, `130,956` Held-Out Positions vs BF16)
 
@@ -209,8 +219,8 @@ uvx --from git+https://github.com/aktor-lab/aktor-verify@v0.1.6 aktor-verify \
 
 | Hardware Class | Recipe Repo & Branch | Pinned Commit | CUDA Arch |
 |---|---|---|---|
-| **RTX PRO 6000 / 5090 / PRO 4500 / 16 GB** | `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified`) | `4faae971` (19 kernels, base `98b523e7`) | `sm_120` |
-| **DGX Spark GB10 121 GiB (Arm64)** | `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified`) | `4faae971` (19 kernels, base `98b523e7`) | `sm_121` |
+| **RTX PRO 6000 / 5090 / PRO 4500 / 16 GB** | `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified`) | `5e290d3c` (base `98b523e7`) | `sm_120` |
+| **DGX Spark GB10 121 GiB (Arm64)** | `aktor-lab/hyperflare-recipes` (`feat/muse-glimmer-1p5-exl3-unified`) | `5e290d3c` (base `98b523e7`) | `sm_121` |
 | **Helios Runtime (`flare` CLI)** | `NVIDIA/hyperflare-inference` (`main`) | `fa06ae29d` (bench `95002af7`) | `sm_120` / `sm_121` |
 
 - **Preflight & benchmark hygiene:** Verify `compute_cap >= 12.0`, `nvcc >= 13.0`, Python 3.12, and `>= 25 GB` free disk before exporting; run warm-server benchmarks at stock clocks (disclose any power/clock cap), use `--kv-cache-dtype bf16` for exact KV parity checks, and never edit `receipt.json`.

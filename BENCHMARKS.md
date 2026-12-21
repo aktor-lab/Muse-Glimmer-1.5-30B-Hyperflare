@@ -9,7 +9,7 @@ Back to [`README.md`](README.md) · Manual install & launch flags: [`docs/MANUAL
 ## 1. Release Status & Pinned Stack
 
 - **Release status:** `live_verified` (see [`ENGINE_PIN.json`](ENGINE_PIN.json)).
-- **Pinned recipe fork:** `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` @ `d94002e8` (full SHA `d94002e89d91f462036263b9a28814aaff0c10c8`, EXL3 decode/concurrency kernels `e55a84a0`, previous pin `5e290d3c`, base `98b523e7e895301ee818f5cd4db6949596aab555`). Adds 26-warp register-resident sandwich kernels (`reg26`), zero-I2F FP16 magic-bias atomic-free 2-stage K+V up to `M=256`, CUDA warp-FWHT `post_had128`, and opt-in draft-only two-stage `M=1024` LM head shortlist (`--two-stage-lm-head`, default `False`, single-GPU `TP=1` with DFlash-2 only), while keeping the 16 GB `3.0 bpw` default at `14.928 / 15.029 GiB` serving (`0 MiB` overhead).
+- **Pinned recipe fork:** `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` @ `e9ca40c4` (full SHA `e9ca40c454a276d729d84a7e2e9efbc5c46a74b1`, prior BF16 two-stage `d94002e8`, EXL3 decode/concurrency kernels `e55a84a0`, base `98b523e7e895301ee818f5cd4db6949596aab555`). Replaces the duplicate `2.51 GiB` BF16 `lm_head` in opt-in `--two-stage-lm-head` with zero-copy EXL3 MUL1 Stage-2 refinement over resident `(trellis, suh, svh)` tensors, cutting serving VRAM overhead from `+2,726 MiB` to `+158..+160 MiB` (`-2,568 MiB` / `-2.508 GiB` saved) and unlocking opt-in `--two-stage-lm-head` for 16 GB+ single-GPU `TP=1` deployments while keeping `--two-stage-lm-head` OFF by default (`14.928 / 15.029 GiB` serving on 16 GB `3.0 bpw`).
 - **Pinned runtime:** `NVIDIA/hyperflare-inference` branch `main` @ `fa06ae29d` (full SHA `fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da`; benchmark runtime `95002af7`).
 - **Quantizer:** `ExLlamaV3 v1.7.4` (`813d9d3f`), flags `-cb mul1 -hb 6 -vb 16 -eb 16`.
 - **Verified deliverables:**
@@ -132,9 +132,16 @@ All numbers below were measured end-to-end on native Rust `flare run` (Helios ru
 | **DGX Spark GB10 121 GiB** (`sm_121a`, 48 SMs, 273 GB/s) | **`5.0 bpw` Plain / QAT `W4A16_NVFP4`** (`66c916c9`) | `44.56` mean / `46.47` med (`90.37 ms/r`) · Plain `13.19` | `66.24` `spec_chat` max | `c=8`: Plain `91.12 / 98.65` · DF2 `108.13 / 138.21` | `937.3` / `935.7` (DF2) · `945.4` / `940.4` (Plain) | `20.1 GiB` loaded (DF2); med KL **`0.00076`**, `top1=90.23%` |
 | **DGX Spark GB10 121 GiB** (`sm_121a`, 48 SMs, 273 GB/s) | **`6.0 bpw` Plain / QAT `W4A16_NVFP4`** (`66c916c9`) | `36.43` mean / `38.31` med (`102.26 ms/r`) · Plain `11.33` | `48.34` `spec_chat` max | `c=8`: Plain `78.85 / 85.08` · DF2 `94.03 / 117.35` | `829.6` / `830.8` (DF2) · `838.7` / `828.0` (Plain) | `23.1 GiB` loaded (DF2); med KL **`0.00068`**, `top1=89.45%` |
 
-## 6b. Verified Unified Receipts (`d94002e8`) & Complete `k3..k6` Ladder (RTX PRO 4500 & RTX PRO 6000 Blackwell)
+## 6b. Verified Zero-Copy (`e9ca40c4`) & Unified (`d94002e8`) Receipts and Complete `k3..k6` Ladder (RTX PRO 4500 & RTX PRO 6000 Blackwell)
 
-### Unified Dual-Tier Verification on RTX PRO 4500 Blackwell (`d94002e8`, Paired 25-Trajectory ABBA vs `5e290d3c`, `kv=32768`)
+### Zero-Copy EXL3 Two-Stage Draft LM Head (`e9ca40c4`, RTX PRO 4500 Blackwell, `kv=32768`)
+
+| Tier & Mode | Export Peak PID VRAM | Serve Peak PID VRAM (`0 MiB` drift) | Steady `ms/round` (ABBA) | `c=1` Pooled / Domain-Mean (`tok/s`) | Concurrency (`c=4` / `c=8`) | 256-Pos KL vs BF16 Ref | In-Graph `nsys` / Notes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`3.0 bpw` + Zero-Copy `--two-stage-lm-head` (16 GB opt-in)** | **`15.775 GiB`** warm (`16,154 MiB`, `< 15.8 GiB`) | **`15.084 GiB`** (`16K`) / **`15.186 GiB`** (`32K`, `+160 MiB`) | `25.07 -> 24.20 ms` (**`-3.47%`** vs OFF) | `149.47 -> 156.01` (**`+4.38%`**) / `200.52 -> 207.70` (**`+3.58%`**) | `c=4`: `341.33` (`32K`), `353.00` (`16K`) | `mean=0.04933`, `med=0.00371`, `top1=87.50%`, `dPPL=+2.913%` | `3/3` smoke PASS; `0 MiB` drift; exact KL parity |
+| **`4.0 bpw` + Zero-Copy `--two-stage-lm-head` (workstation)** | **`20.705 GiB`** (`21,202 MiB`, `-2,564 MiB`) | **`19.316 GiB`** (`19,780 MiB`, **`-2,568 MiB`**, `+158 MiB`) | `26.12 -> 26.33 ms` (`A1=25.93` cold boost; warm `B1=26.27` vs `A2=26.32`) | `152.93 -> 148.43` / `199.73 -> 191.82` (stochastic `tau`) | `c=4`: **`+4.30%`** (`357.50`); `c=8`: `18.54 ms/r` (**`-2.06%`**) | `mean=0.01663`, `med=0.00181`, `top1=89.06%`, `dPPL=+0.351%` | `14/14` assert-active; `26.256 ms/r`; Stage-1 `233.84 us` (`1.36x`); `0` BF16/Triton calls; draft head `0.494 ms/r` |
+
+### Prior Unified Dual-Tier Verification on RTX PRO 4500 Blackwell (`d94002e8`, Paired 25-Trajectory ABBA vs `5e290d3c`, `kv=32768`)
 
 | Tier & Mode | Export Peak PID VRAM | Serve Peak PID VRAM (`0 MiB` drift) | Steady `ms/round` (ABBA) | `c=1` Pooled / Domain-Mean (`tok/s`) | Concurrency (`c=4` / `c=8`) | 256-Pos KL vs BF16 Ref | In-Graph `nsys` Verification |
 |---|---:|---:|---:|---:|---:|---:|---|
@@ -161,7 +168,7 @@ All five bitrates were exported with `PYTORCH_CUDA_ALLOC_CONF=expandable_segment
 | **`5.0 bpw`** (`kv=32768`) | `1024 / 8 / 128 / 10` | **`22.424 GiB`** (`22,962 MiB`) | **`21.326 GiB`** (`21,838 MiB`) | `143.63 tok/s` (`32.68-33.92 ms/r`) | `c=4`: `275.70`; `c=8`: **`321.82`** | `1,512.7` / `1,658.4 tok/s` | `0.00067 / 0.01758 / 0.02754 / 89.84% / -2.845%` | `exl3_kv_pair_k5_stage1` (`8.43 us`) |
 | **`6.0 bpw`** (`kv=32768`) | `512 / 4 / 64 / 6` | **`24.340 GiB`** (`24,924 MiB`) | **`23.818 GiB`** (`24,390 MiB`) | `124.68 tok/s` (`36.85-38.50 ms/r`) | `c=4`: **`286.78`** | `1,581.4` / `1,635.5 tok/s` | `0.00066 / 0.01327 / 0.04164 / 89.45% / -1.164%` | `exl3_kv_pair_k6_stage1` (`8.72 us`) |
 
-**Honest ladder & unrun-checks note:** Across `3.0 -> 6.0 bpw`, `median_kl` (`0.00371 -> 0.00066`) and `p95_kl` (`0.11510 -> 0.01327`) decrease strictly monotonically, while `mean_kl` at `5.0`/`6.0 bpw` reflects a small top-5% outlier tail in `agentic`/`multilingual`/`structured` under FP8 KV (BF16-KV ablation not run). Unrun checks on `d94002e8`: live `sm_121a` execution (statically verified `PORTABLE` with `0/0 B` spills only), combined `--two-stage-lm-head` on RTX PRO 6000 Blackwell, multi-GPU `TP2/TP4` CUDA tests (`--two-stage-lm-head` rejected for `TP > 1`), live BF16 checkpoint export with `--two-stage-lm-head`, and template patch tests.
+**Honest ladder & unrun-checks note:** Across `3.0 -> 6.0 bpw`, `median_kl` (`0.00371 -> 0.00066`) and `p95_kl` (`0.11510 -> 0.01327`) decrease strictly monotonically, while `mean_kl` at `5.0`/`6.0 bpw` reflects a small top-5% outlier tail in `agentic`/`multilingual`/`structured` under FP8 KV (BF16-KV ablation not run). Unrun checks on `e9ca40c4`: live `sm_121a` execution (statically verified `PORTABLE` with `0/0 B` spills only), combined `--two-stage-lm-head` on RTX PRO 6000 Blackwell, multi-GPU `TP > 1` CUDA tests (`--two-stage-lm-head` rejected for `TP > 1`), live BF16 checkpoint core export with `--two-stage-lm-head` (unit-tested on SM120a GPU only), and template patch tests (`tests/preparation/test_template_patches.py`).
 
 ---
 

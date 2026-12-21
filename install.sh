@@ -7,8 +7,8 @@ set -euo pipefail
 
 RECIPES_REPO="https://github.com/aktor-lab/hyperflare-recipes.git"
 RECIPES_BRANCH="feat/muse-glimmer-1p5-exl3-unified"
-RECIPES_COMMIT="d94002e89d91f462036263b9a28814aaff0c10c8"
-RECIPES_SHORT="d94002e8"
+RECIPES_COMMIT="e9ca40c454a276d729d84a7e2e9efbc5c46a74b1"
+RECIPES_SHORT="e9ca40c4"
 
 RUNTIME_REPO="https://github.com/NVIDIA/hyperflare-inference.git"
 RUNTIME_COMMIT="fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da"
@@ -56,7 +56,7 @@ Options:
   --max-concurrency <N>             Max concurrent sequences
   --prefill-chunk-size <N>          Prefill chunk size in tokens (e.g. 512, 1024)
   --speculative-token-capacity <N>  DFlash-2 speculative token capacity (e.g. 64, 128)
-  --two-stage-lm-head               Opt-in 1-bit coarse-to-fine DFlash-2 draft LM head (>= 24 GB TP1; +2,726 MiB VRAM, default off)
+  --two-stage-lm-head               Opt-in zero-copy EXL3 two-stage DFlash-2 draft LM head (>= 16 GB TP1; +158..+160 MiB VRAM, default off)
   --kv-cache-limit <MODE|N>         Pass --kv-cache-limit to flare run (e.g. memory, 32768)
   --memory-limit <SIZE>          Pass --memory-limit to flare run (e.g. 96G)
   --prefix-cache-memory <SIZE>   Pass --prefix-cache-memory to flare run (e.g. 16G)
@@ -412,8 +412,8 @@ fi
 if [[ "$TWO_STAGE_LM_HEAD" -eq 1 && "$DRAFTER" == "off" ]]; then
   die "--two-stage-lm-head accelerates DFlash-2 draft shortlist selection and cannot be combined with --drafter off."
 fi
-if [[ "$TWO_STAGE_LM_HEAD" -eq 1 && 10#$GPU_MEM_MIB -lt 22000 ]]; then
-  die "--two-stage-lm-head adds +2,726 MiB serving VRAM and targets >= 24 GB single-GPU deployments (detected ${GPU_MEM_MIB} MiB)."
+if [[ "$TWO_STAGE_LM_HEAD" -eq 1 && 10#$GPU_MEM_MIB -lt 15360 ]]; then
+  die "--two-stage-lm-head adds +158..+160 MiB serving VRAM and targets >= 16 GB (>= 15,360 MiB) single-GPU deployments (detected ${GPU_MEM_MIB} MiB)."
 fi
 
 # Resolve model and drafter repositories.
@@ -591,7 +591,7 @@ printf 'Selected profile : %s\n' "$PROFILE_NAME"
 printf 'Target rung      : %s bpw (%s)\n' "$RUNG" "$MODEL_REPO"
 printf 'DFlash-2 drafter : %s\n' "$DRAFTER_DESC"
 if [[ "$TWO_STAGE_LM_HEAD" -eq 1 ]]; then
-  printf 'Draft LM head    : two-stage 1-bit coarse + BF16 refine (--two-stage-lm-head, +2,726 MiB VRAM)\n'
+  printf 'Draft LM head    : zero-copy EXL3 two-stage shortlist (--two-stage-lm-head, +158..+160 MiB VRAM)\n'
 fi
 printf 'Context / Conc.  : %s tokens / max-concurrency %s\n' "$CONTEXT" "$MAX_CONCURRENCY"
 printf 'KV cache         : dtype=%s, kv-cache-limit=%s (%s)\n' "$KV_DTYPE" "$KV_LIMIT_DISPLAY" "$KV_NOTE"

@@ -98,7 +98,7 @@ fi
 
 printf '\n== 2. Profile: RTX PRO 6000 (97887 MiB, sm_120, x86_64) ==\n'
 OUT="$(run_dry "NVIDIA RTX PRO 6000 Blackwell Workstation Edition,97887,12.0" "x86_64")"
-assert_contains "pinned recipes commit d94002e8" "$OUT" "d94002e8"
+assert_contains "pinned recipes commit e9ca40c4" "$OUT" "e9ca40c4"
 assert_contains "PRO 6000 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
 assert_contains "PRO 6000 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
 assert_contains "PRO 6000 context 1048576" "$OUT" "--context 1048576"
@@ -214,15 +214,20 @@ else
   fail "--dry-run unexpectedly created ${FAKE_WORKDIR}"
 fi
 
-printf '\n== 11. Opt-in --two-stage-lm-head (32 GB allowed, 16 GB and --drafter off rejected) ==\n'
+printf '\n== 11. Opt-in --two-stage-lm-head (32 GB and 16 GB allowed; < 15 GB and --drafter off rejected) ==\n'
 OUT="$(run_dry "NVIDIA RTX PRO 4500 Blackwell,32607,12.0" "x86_64" --two-stage-lm-head)"
 assert_contains "32 GB opt-in passes --two-stage-lm-head" "$OUT" "--two-stage-lm-head"
 assert_cmd_lines_clean "32 GB two-stage" "$OUT"
 
-if OUT="$(run_dry "NVIDIA GeForce RTX 5060 Ti,16311,12.0" "x86_64" --two-stage-lm-head)"; then
-  fail "16 GB with --two-stage-lm-head must exit non-zero"
+OUT="$(run_dry "NVIDIA GeForce RTX 5060 Ti,16311,12.0" "x86_64" --two-stage-lm-head)"
+assert_contains "16 GB opt-in passes --two-stage-lm-head" "$OUT" "--two-stage-lm-head"
+assert_contains "16 GB opt-in keeps rung 3.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-3.0bpw"
+assert_cmd_lines_clean "16 GB two-stage" "$OUT"
+
+if OUT="$(run_dry "NVIDIA Blackwell 14.5 GB Test GPU,14800,12.0" "x86_64" --two-stage-lm-head)"; then
+  fail "< 15 GB with --two-stage-lm-head must exit non-zero"
 else
-  pass "16 GB with --two-stage-lm-head exited non-zero"
+  pass "< 15 GB with --two-stage-lm-head exited non-zero"
 fi
 
 if OUT="$(run_dry "NVIDIA RTX PRO 4500 Blackwell,32607,12.0" "x86_64" --drafter off --two-stage-lm-head)"; then

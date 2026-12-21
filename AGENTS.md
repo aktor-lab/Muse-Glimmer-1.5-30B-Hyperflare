@@ -17,7 +17,7 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
 ## 2. Check out the pinned Hyperflare stack
 
 - `ENGINE_PIN.json` is the single source of truth for commit pins:
-  - Recipes: `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` commit `d94002e89d91f462036263b9a28814aaff0c10c8` (short `d94002e8`, EXL3 kernels `e55a84a0`, base `98b523e7e895301ee818f5cd4db6949596aab555` / `98b523e7`).
+  - Recipes: `aktor-lab/hyperflare-recipes` branch `feat/muse-glimmer-1p5-exl3-unified` commit `e9ca40c454a276d729d84a7e2e9efbc5c46a74b1` (short `e9ca40c4`, prior `d94002e8`, EXL3 kernels `e55a84a0`, base `98b523e7e895301ee818f5cd4db6949596aab555` / `98b523e7`).
   - Runtime: `NVIDIA/hyperflare-inference` branch `main` commit `fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da` (short `fa06ae29d`, benchmark runtime `95002af7`).
 - Confirm `git rev-parse HEAD` matches the pin before exporting or benchmarking. Stop on mismatch.
 - Sync the Python 3.12 environment (`uv sync`) inside `hyperflare-recipes` and build `flare` (`cargo build --release -p flare-cli`) inside `hyperflare-inference`.
@@ -46,7 +46,7 @@ Equal collaborators: **Lasse (`@lasse_ai`)** & **Niklas Lenz (`@niklaslenz_ai`)*
     --gpus 0 --no-mtp --kv-cache-dtype fp8 --max-concurrency 8 --context 262144
   ```
   Use `--kv-cache-dtype bf16` for exact KV logit parity checks. For 16 GB Blackwell GPUs, `./install.sh` defaults to `3.0 bpw` + QAT `W4A16_NVFP4` DFlash-2 with `--two-stage-lm-head` OFF (`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, `--prefill-chunk-size 512 --max-concurrency 4 --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-token-capacity 64 --speculative-graph-budget 6 --context 131072`, with `--kv-cache-limit 32768` on `flare run`: `15.793 GiB` export peak, `15.029 GiB` serve at `32K` / `14.928 GiB` at `16K`). Keep `--drafter off` (`--no-mtp`, `13.793 GiB`) as the explicit plain opt-out fallback.
-- On 24-32 GB+ single-GPU (`TP=1`) deployments with DFlash-2, pass opt-in `--two-stage-lm-head` to accelerate the draft LM head shortlist by `3.02x` (`1.400 -> 0.463 ms/round`, `0.00000` KL drift on target logits, `+2,726 MiB` serving VRAM; `TP > 1` is rejected).
+- On 16 GB+ single-GPU (`TP=1`) deployments with DFlash-2, pass opt-in `--two-stage-lm-head` for zero-copy EXL3-refined draft LM head shortlist (`+158..+160 MiB` serving VRAM, `-2,568 MiB` saved vs the prior BF16 copy, `0.00000` KL drift on target logits; default OFF; `TP > 1` is rejected). On 16 GB `3.0 bpw`, opt-in `--two-stage-lm-head` uses `15.775 GiB` warm export and `15.084 GiB` (`16K`) / `15.186 GiB` (`32K`) serving (`0 MiB` drift).
 - Export with live DFlash-2 speculative decoding (`block_size=16`, `--mtp-draft-tokens 15`): place either the official QAT `W4A16_NVFP4` assistant (`meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant`, `1.87 GB`, recommended on 16-32 GB Blackwell GPUs and DGX Spark GB10) or the BF16 assistant (`meta-models/Muse-Glimmer-1.5-30B-assistant`, served via `--online-mxfp8`) at `<checkpoint>/assistant/`, omit `--no-mtp`, and pass `--mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16` (`6` on 16 GB with `--prefill-chunk-size 512 --speculative-token-capacity 64`; `10` on 24 GB GPUs; add `--online-mxfp8` only for BF16 `online_mxfp8`, never for QAT `NVFP4`):
   ```bash
   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ./weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \

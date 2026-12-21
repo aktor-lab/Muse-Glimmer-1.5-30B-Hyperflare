@@ -7,8 +7,8 @@ set -euo pipefail
 
 RECIPES_REPO="https://github.com/aktor-lab/hyperflare-recipes.git"
 RECIPES_BRANCH="feat/muse-glimmer-1p5-exl3-unified"
-RECIPES_COMMIT="5e290d3c436ac4b2a4351c5e885d8c1c9619502e"
-RECIPES_SHORT="5e290d3c"
+RECIPES_COMMIT="d94002e89d91f462036263b9a28814aaff0c10c8"
+RECIPES_SHORT="d94002e8"
 
 RUNTIME_REPO="https://github.com/NVIDIA/hyperflare-inference.git"
 RUNTIME_COMMIT="fa06ae29d6d5f3a83ad32d6aba53ee91f3bfc5da"
@@ -20,6 +20,7 @@ HF_BF16_DRAFTER="meta-models/Muse-Glimmer-1.5-30B-assistant"
 
 DRY_RUN=0
 EXPORT_ONLY=0
+TWO_STAGE_LM_HEAD=0
 USER_RUNG=""
 USER_DRAFTER=""
 USER_CONTEXT=""
@@ -55,6 +56,7 @@ Options:
   --max-concurrency <N>             Max concurrent sequences
   --prefill-chunk-size <N>          Prefill chunk size in tokens (e.g. 512, 1024)
   --speculative-token-capacity <N>  DFlash-2 speculative token capacity (e.g. 64, 128)
+  --two-stage-lm-head               Opt-in 1-bit coarse-to-fine DFlash-2 draft LM head (>= 24 GB TP1; +2,726 MiB VRAM, default off)
   --kv-cache-limit <MODE|N>         Pass --kv-cache-limit to flare run (e.g. memory, 32768)
   --memory-limit <SIZE>          Pass --memory-limit to flare run (e.g. 96G)
   --prefix-cache-memory <SIZE>   Pass --prefix-cache-memory to flare run (e.g. 16G)
@@ -159,6 +161,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --export-only)
       EXPORT_ONLY=1
+      shift
+      ;;
+    --two-stage-lm-head)
+      TWO_STAGE_LM_HEAD=1
       shift
       ;;
     --rung)
@@ -403,6 +409,13 @@ if [[ "$DRAFTER" != "off" && -z "$GRAPH_BUDGET" ]]; then
   fi
 fi
 
+if [[ "$TWO_STAGE_LM_HEAD" -eq 1 && "$DRAFTER" == "off" ]]; then
+  die "--two-stage-lm-head accelerates DFlash-2 draft shortlist selection and cannot be combined with --drafter off."
+fi
+if [[ "$TWO_STAGE_LM_HEAD" -eq 1 && 10#$GPU_MEM_MIB -lt 22000 ]]; then
+  die "--two-stage-lm-head adds +2,726 MiB serving VRAM and targets >= 24 GB single-GPU deployments (detected ${GPU_MEM_MIB} MiB)."
+fi
+
 # Resolve model and drafter repositories.
 MODEL_REPO="${HF_TARGET_PREFIX}-${RUNG}bpw"
 DRAFTER_REPO=""
@@ -532,6 +545,9 @@ else
   if [[ "$DRAFTER_ONLINE_MXFP8" -eq 1 ]]; then
     EXPORT_CMD+=(--online-mxfp8)
   fi
+  if [[ "$TWO_STAGE_LM_HEAD" -eq 1 ]]; then
+    EXPORT_CMD+=(--two-stage-lm-head)
+  fi
 fi
 
 build_run_cmd() {
@@ -574,6 +590,9 @@ printf 'Detected GPU     : [%s] %s (%s MiB / %s GiB, cc %s, %s)\n' "$GPU" "$GPU_
 printf 'Selected profile : %s\n' "$PROFILE_NAME"
 printf 'Target rung      : %s bpw (%s)\n' "$RUNG" "$MODEL_REPO"
 printf 'DFlash-2 drafter : %s\n' "$DRAFTER_DESC"
+if [[ "$TWO_STAGE_LM_HEAD" -eq 1 ]]; then
+  printf 'Draft LM head    : two-stage 1-bit coarse + BF16 refine (--two-stage-lm-head, +2,726 MiB VRAM)\n'
+fi
 printf 'Context / Conc.  : %s tokens / max-concurrency %s\n' "$CONTEXT" "$MAX_CONCURRENCY"
 printf 'KV cache         : dtype=%s, kv-cache-limit=%s (%s)\n' "$KV_DTYPE" "$KV_LIMIT_DISPLAY" "$KV_NOTE"
 printf 'Prefix cache     : %s\n' "$PREFIX_DISPLAY"
@@ -697,7 +716,7 @@ if [[ -n "$DRAFTER_REPO" ]]; then
 fi
 
 # 5. Reuse exported core via profile stamp file or run ignition export.
-PROFILE_KEY="rung=${RUNG}|drafter=${DRAFTER}|context=${CONTEXT}|max_concurrency=${MAX_CONCURRENCY}|prefill_chunk=${PREFILL_CHUNK_SIZE}|spec_tok_cap=${SPECULATIVE_TOKEN_CAPACITY}|kv_dtype=${KV_DTYPE}|graph_budget=${GRAPH_BUDGET}|draft_tokens=${DRAFT_TOKENS}|gpu=${GPU}|gpu_cc=${GPU_CC}|recipes=${RECIPES_COMMIT}|runtime=${RUNTIME_COMMIT}"
+PROFILE_KEY="rung=${RUNG}|drafter=${DRAFTER}|two_stage_lm_head=${TWO_STAGE_LM_HEAD}|context=${CONTEXT}|max_concurrency=${MAX_CONCURRENCY}|prefill_chunk=${PREFILL_CHUNK_SIZE}|spec_tok_cap=${SPECULATIVE_TOKEN_CAPACITY}|kv_dtype=${KV_DTYPE}|graph_budget=${GRAPH_BUDGET}|draft_tokens=${DRAFT_TOKENS}|gpu=${GPU}|gpu_cc=${GPU_CC}|recipes=${RECIPES_COMMIT}|runtime=${RUNTIME_COMMIT}"
 PROFILE_HASH="$(compute_hash "$PROFILE_KEY")"
 STAMP_FILE="${CORES_DIR}/${PROFILE_HASH}.core_path"
 CORE_DIR=""

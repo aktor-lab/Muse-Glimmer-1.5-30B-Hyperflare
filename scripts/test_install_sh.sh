@@ -98,7 +98,7 @@ fi
 
 printf '\n== 2. Profile: RTX PRO 6000 (97887 MiB, sm_120, x86_64) ==\n'
 OUT="$(run_dry "NVIDIA RTX PRO 6000 Blackwell Workstation Edition,97887,12.0" "x86_64")"
-assert_contains "pinned recipes commit 5e290d3c" "$OUT" "5e290d3c"
+assert_contains "pinned recipes commit d94002e8" "$OUT" "d94002e8"
 assert_contains "PRO 6000 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
 assert_contains "PRO 6000 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
 assert_contains "PRO 6000 context 1048576" "$OUT" "--context 1048576"
@@ -149,6 +149,7 @@ assert_contains "16 GB speculative-graph-budget 6" "$OUT" "--speculative-graph-b
 assert_contains "16 GB no-mtp-adaptive-verification" "$OUT" "--no-mtp-adaptive-verification"
 assert_contains "16 GB kv-cache-limit 32768" "$OUT" "--kv-cache-limit 32768"
 assert_not_contains "16 GB default omits --no-mtp" "$OUT" "--no-mtp "
+assert_not_contains "16 GB default omits --two-stage-lm-head" "$OUT" "--two-stage-lm-head"
 assert_not_contains "16 GB nvfp4 omits --online-mxfp8" "$OUT" "--online-mxfp8"
 assert_cmd_lines_clean "16 GB" "$OUT"
 
@@ -211,6 +212,23 @@ if [[ ! -e "$FAKE_WORKDIR" ]]; then
   pass "--dry-run did not create workdir"
 else
   fail "--dry-run unexpectedly created ${FAKE_WORKDIR}"
+fi
+
+printf '\n== 11. Opt-in --two-stage-lm-head (32 GB allowed, 16 GB and --drafter off rejected) ==\n'
+OUT="$(run_dry "NVIDIA RTX PRO 4500 Blackwell,32607,12.0" "x86_64" --two-stage-lm-head)"
+assert_contains "32 GB opt-in passes --two-stage-lm-head" "$OUT" "--two-stage-lm-head"
+assert_cmd_lines_clean "32 GB two-stage" "$OUT"
+
+if OUT="$(run_dry "NVIDIA GeForce RTX 5060 Ti,16311,12.0" "x86_64" --two-stage-lm-head)"; then
+  fail "16 GB with --two-stage-lm-head must exit non-zero"
+else
+  pass "16 GB with --two-stage-lm-head exited non-zero"
+fi
+
+if OUT="$(run_dry "NVIDIA RTX PRO 4500 Blackwell,32607,12.0" "x86_64" --drafter off --two-stage-lm-head)"; then
+  fail "--drafter off with --two-stage-lm-head must exit non-zero"
+else
+  pass "--drafter off with --two-stage-lm-head exited non-zero"
 fi
 
 printf '\n========================================\n'

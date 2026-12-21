@@ -43,7 +43,13 @@
       "qat_nvfp4_repo": "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant",
       "architecture": "DFlash2DraftModel",
       "block_size": 16,
-      "target_layer_ids": [1, 13, 25, 37, 49],
+      "target_layer_ids": [
+        1,
+        13,
+        25,
+        37,
+        49
+      ],
       "mask_token_id": 201818,
       "license": "Apache-2.0",
       "bf16_disk_bytes": 5544366922,
@@ -65,19 +71,32 @@
       "name": "aktor-lab/hyperflare-recipes",
       "repo_url": "https://github.com/aktor-lab/hyperflare-recipes",
       "branch": "feat/muse-glimmer-1p5-exl3-unified",
-      "commit_sha": "5e290d3c436ac4b2a4351c5e885d8c1c9619502e",
-      "commit_short": "5e290d3c",
+      "commit_sha": "d94002e89d91f462036263b9a28814aaff0c10c8",
+      "commit_short": "d94002e8",
       "base_commit_sha": "98b523e7e895301ee818f5cd4db6949596aab555",
       "base_commit_short": "98b523e7",
       "previous_pin_branch": "feat/muse-glimmer-1p5-exl3-unified",
-      "previous_pin_commit_short": "4faae971",
+      "previous_pin_commit_short": "5e290d3c",
       "unified_kernel_exports": 20,
-      "hygiene_note": "Public fork aktor-lab/hyperflare-recipes branch feat/muse-glimmer-1p5-exl3-unified (5e290d3c, base 98b523e7) consolidates the zero-spill dual-arch sm_120a/sm_121a CUDA kernels, generalizes SM120 2-stage fused K+V to 3.0-6.0 bpw, unifies EXL3 shared_c_tmp and retires preparation scratch before capture (enabling 16 GB 3.0 bpw + QAT W4A16_NVFP4 DFlash-2 self-export at 15.553 GiB peak and 14.928/15.029 GiB serving at 16K/32K KV), supports vision_bits in {6, 16}, defaults draft_tokens=15 and QAT W4A16_NVFP4 assistant, and pins all 5 aktor-lab HF aliases.",
+      "hygiene_note": "Public fork aktor-lab/hyperflare-recipes branch feat/muse-glimmer-1p5-exl3-unified (d94002e8, EXL3 kernels e55a84a0, base 98b523e7) adds 26-warp register-resident sandwich kernels (reg26), zero-I2F FP16 magic-bias atomic-free 2-stage K+V up to M=256, CUDA warp-FWHT post_had128, and opt-in draft-only two-stage M=1024 LM head shortlist (--two-stage-lm-head, default False, single-GPU TP1 with DFlash-2 only; +2,726 MiB VRAM, 3.02x faster draft head, 0.00000 KL drift), while keeping the 16 GB 3.0 bpw consumer default at 14.928/15.029 GiB serving with 0 MiB overhead.",
       "supported_archs": [
         "sm_120",
         "sm_121"
       ],
-      "supported_tp": [1, 2, 4]
+      "supported_tp": [
+        1,
+        2,
+        4
+      ],
+      "exl3_kernels_commit_sha": "e55a84a0266860a9356875935691d5ba388974e0",
+      "exl3_kernels_commit_short": "e55a84a0",
+      "unrun_checks_d94002e8": [
+        "Live sm_121a GPU execution on d94002e8 (statically verified PORTABLE with 0/0 B spills via cuda-xray check --target-arch sm_121a only)",
+        "Combined --two-stage-lm-head run on RTX PRO 6000 Blackwell (PRO 6000 c=1..64 ABBA reflects EXL3 kernel commit e55a84a0 only)",
+        "Multi-GPU TP2/TP4 CUDA tests (--two-stage-lm-head is explicitly rejected for TP > 1)",
+        "Live BF16 checkpoint core export with --two-stage-lm-head",
+        "Template patch tests (tests/preparation/test_template_patches.py)"
+      ]
     },
     "quantizer": {
       "name": "ExLlamaV3",
@@ -226,25 +245,25 @@
   "receipts": {
     "banner": {
       "hero_stat": "4-GPU Verified",
-      "hero_pill": "3.0-6.0 bpw · DFlash-2",
+      "hero_pill": "3.0-6.0 bpw \u00b7 DFlash-2",
       "cards": [
         {
           "label": "DECODE + DFLASH-2",
           "headline": "274.6 tok/s",
           "meta": "5-domain mean, PRO 6000, 4.0 bpw",
-          "subline": "RTX 5090 212 · DGX Spark 57"
+          "subline": "RTX 5090 212 \u00b7 DGX Spark 57"
         },
         {
           "label": "CONCURRENCY",
           "headline": "1,127 tok/s",
           "meta": "c=64, PRO 6000",
-          "subline": "RTX 5090 692 · Spark 383 (c=32)"
+          "subline": "RTX 5090 692 \u00b7 Spark 383 (c=32)"
         },
         {
           "label": "PREFILL",
           "headline": "5,069 tok/s",
           "meta": "2K, PRO 6000",
-          "subline": "64K 4,255 · DGX Spark 1,103"
+          "subline": "64K 4,255 \u00b7 DGX Spark 1,103"
         }
       ],
       "pills": [
@@ -460,6 +479,32 @@
               "job_id": "job-9de7181fe6",
               "c1_short_tps": 55.78,
               "loaded_gib": 22.04
+            },
+            "4.0bpw_exl3_kernels_c1_to_c64_abba": {
+              "recipe_commit": "e55a84a0",
+              "scope_note": "EXL3 kernel track only; combined --two-stage-lm-head was not run on RTX PRO 6000 Blackwell",
+              "kv_cache_limit": 32768,
+              "plain_peak_pid_vram_mib": "19680 -> 19678",
+              "plain_c1_short_tps": "79.75 -> 82.50 (+3.44%)",
+              "plain_c1_5domain_mean_tps": "80.68 -> 83.38 (+3.35%)",
+              "plain_c64_agg_tps": "1152.97 -> 1167.60 (+1.27%)",
+              "plain_c64_steady_tps": "1719.52 -> 1752.53 (+1.92%)",
+              "df2_qat_nvfp4_peak_pid_vram_mib": "24738 -> 24736",
+              "df2_c1_short_ms_per_round": "15.54 -> 15.06 (-3.12%)",
+              "df2_c1_5domain_ms_per_round": "15.26 -> 14.80 (-2.98%)",
+              "df2_c4_ms_per_round_delta_pct": -11.38,
+              "df2_c8_ms_per_round_delta_pct": -3.05,
+              "df2_c16_ms_per_round_delta_pct": -0.64,
+              "df2_c32_ms_per_round_delta_pct": -4.02,
+              "df2_c64_ms_per_round": "7.15 -> 7.05 (-1.33%)",
+              "df2_prefill_8k_tps": "4784.0 -> 4915.0 (+2.74%)",
+              "df2_kl_n256_mean": "0.01579 -> 0.01654",
+              "df2_kl_n256_top1_pct": "97.27 -> 97.66",
+              "df2_kv131072_steady_tps": {
+                "c16": 1231.47,
+                "c32": 1185.0,
+                "c64": 927.75
+              }
             }
           }
         },
@@ -762,6 +807,90 @@
               "prefill_8k_tps": 1728.4,
               "live_kl_n256_median": 0.00085,
               "live_kl_n256_top1_pct": 89.84
+            },
+            "3.0bpw_df2_qat_nvfp4_unified_16gb_default": {
+              "recipe_commit": "d94002e8",
+              "two_stage_lm_head": false,
+              "drafter_format": "qat_w4a16_nvfp4",
+              "draft_tokens": 15,
+              "export_peak_pid_vram_gib": 15.793,
+              "export_peak_pid_vram_mib": 16172,
+              "serve_peak_pid_vram_kv16384_gib": 14.928,
+              "serve_peak_pid_vram_kv32768_gib": 15.029,
+              "steady_drift_mib": 0,
+              "abba_steady_ms_per_round_baseline": 25.49,
+              "abba_steady_ms_per_round_candidate": 25.11,
+              "abba_steady_ms_delta_pct": -1.49,
+              "abba_c1_pooled_delta_pct": 2.43,
+              "abba_c4_delta_pct": 3.64,
+              "live_kl_n256_mean_kv32768": 0.04933,
+              "live_kl_n256_top1_pct_kv32768": 87.5,
+              "live_kl_n256_ppl_change_pct_kv32768": 2.913
+            },
+            "4.0bpw_df2_qat_nvfp4_unified_two_stage_lm_head": {
+              "recipe_commit": "d94002e8",
+              "two_stage_lm_head": true,
+              "drafter_format": "qat_w4a16_nvfp4",
+              "draft_tokens": 15,
+              "kv_cache_limit": 32768,
+              "export_peak_pid_vram_gib": 23.209,
+              "export_peak_pid_vram_mib": 23766,
+              "serve_peak_pid_vram_gib": 21.824,
+              "serve_peak_pid_vram_mib": 22348,
+              "serve_vram_delta_vs_baseline_mib": 2726,
+              "steady_drift_mib": 0,
+              "abba_steady_ms_per_round_wall": "27.35 -> 26.27 (-3.97%)",
+              "abba_steady_ms_per_round_gpu_replay": "27.32 -> 26.23 (-3.99%)",
+              "abba_c1_pooled_tps": "137.54 -> 151.93 (+10.46%)",
+              "abba_c1_domain_mean_tps": "168.66 -> 198.36 (+17.61%)",
+              "abba_c4_delta_pct": 4.17,
+              "abba_c8_delta_pct": 5.78,
+              "live_kl_n256_mean": 0.01663,
+              "live_kl_n256_median": 0.00181,
+              "live_kl_n256_top1_pct": 89.06,
+              "live_kl_n256_ppl_change_pct": 0.351,
+              "nsys_steady_ms_per_round": "27.351 -> 26.233 (-4.09%)",
+              "nsys_draft_lm_head_ms_per_round": "1.400 -> 0.463 (3.02x)",
+              "nsys_assert_active": "10/10"
+            },
+            "5.0bpw_df2_qat_nvfp4_selfexport_kv32768": {
+              "drafter_format": "qat_w4a16_nvfp4",
+              "draft_tokens": 15,
+              "kv_cache_limit": 32768,
+              "export_peak_pid_vram_gib": 22.424,
+              "serve_peak_pid_vram_gib": 21.326,
+              "steady_drift_mib": 0,
+              "c1_5domain_mean_tps": 143.63,
+              "ms_per_round_steady_range": "32.68-33.92",
+              "c4_agg_tps": 275.7,
+              "c8_agg_tps": 321.82,
+              "prefill_2k_tps": 1512.7,
+              "prefill_8k_tps": 1658.4,
+              "live_kl_n256_median": 0.00067,
+              "live_kl_n256_p95": 0.01758,
+              "live_kl_n256_mean": 0.02754,
+              "live_kl_n256_top1_pct": 89.84,
+              "live_kl_n256_ppl_change_pct": -2.845,
+              "nsys_kv_pair_kernel": "exl3_kv_pair_k5_stage1 (8.43 us, 2756 calls)"
+            },
+            "6.0bpw_df2_qat_nvfp4_selfexport_kv32768": {
+              "drafter_format": "qat_w4a16_nvfp4",
+              "draft_tokens": 15,
+              "kv_cache_limit": 32768,
+              "export_peak_pid_vram_gib": 24.34,
+              "serve_peak_pid_vram_gib": 23.818,
+              "steady_drift_mib": 0,
+              "c1_5domain_mean_tps": 124.68,
+              "ms_per_round_steady_range": "36.85-38.50",
+              "c4_agg_tps": 286.78,
+              "prefill_2k_tps": 1581.4,
+              "prefill_8k_tps": 1635.5,
+              "live_kl_n256_median": 0.00066,
+              "live_kl_n256_p95": 0.01327,
+              "live_kl_n256_mean": 0.04164,
+              "live_kl_n256_top1_pct": 89.45,
+              "live_kl_n256_ppl_change_pct": -1.164,
+              "nsys_kv_pair_kernel": "exl3_kv_pair_k6_stage1 (8.72 us, 2600 calls)"
             }
           }
         },
@@ -772,15 +901,81 @@
           "peak_bw_gbs": 273,
           "stream_bw_gbs": 248.7,
           "pareto_3_to_6bpw_66c916c9": {
-            "3.0bpw_plain_c8": {"loaded_gib": 12.4, "c1_tps": 19.43, "c8_agg_sum_tps": "131.08 / 143.10", "prefill_2k_8k_tps": "1234.1 / 1179.6", "live_kl_n256_median": 0.00347, "top1_pct": 87.11},
-            "3.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 14.3, "spec_chat_mean_med_peak_tps": "54.43 / 50.31 / 92.04", "ms_per_round": 66.77, "c8_agg_sum_tps": "138.13 / 166.26", "prefill_2k_8k_tps": "1205.3 / 1164.8"},
-            "4.0bpw_plain_c32": {"loaded_gib": 15.3, "c1_tps": 16.01, "c8_agg_sum_tps": "108.80 / 118.17", "c16_agg_sum_tps": "208.31 / 223.12", "c32_agg_sum_tps": "344.44 / 382.99", "prefill_2k_8k_32k_tps": "1085.6 / 1039.2 / 1007.6", "live_kl_n256_median": 0.00169, "top1_pct": 89.45},
-            "4.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 17.2, "spec_chat_mean_med_peak_tps": "45.50 / 47.36 / 59.07", "ms_per_round": 77.85, "c8_agg_sum_tps": "123.25 / 150.30", "prefill_2k_8k_32k_tps": "1032.4 / 1002.8 / 988.7"},
-            "4.0bpw_df2_qat_nvfp4_c8_9bridge": {"core_id": "gb10-tp1-202612190253", "drafter_format": "qat_w4a16_nvfp4", "spec_chat_mean_med_peak_tps": "50.50 / 57.08 / 64.71", "tau_mean_med": "3.95 / 4.45", "ms_per_round": 78.02, "c8_agg_sum_tps": "122.41 / 147.60", "prefill_8k_tps": 1006.8},
-            "5.0bpw_plain_c8": {"loaded_gib": 18.3, "c1_tps": 13.19, "c8_agg_sum_tps": "91.12 / 98.65", "prefill_2k_8k_tps": "945.4 / 940.4", "live_kl_n256_median": 0.00076, "top1_pct": 90.23},
-            "5.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 20.1, "spec_chat_mean_med_peak_tps": "44.56 / 46.47 / 66.24", "ms_per_round": 90.37, "c8_agg_sum_tps": "108.13 / 138.21", "prefill_2k_8k_tps": "937.3 / 935.7"},
-            "6.0bpw_plain_c8": {"loaded_gib": 21.2, "c1_tps": 11.33, "c8_agg_sum_tps": "78.85 / 85.08", "prefill_2k_8k_tps": "838.7 / 828.0", "live_kl_n256_median": 0.00068, "top1_pct": 89.45},
-            "6.0bpw_df2_qat_nvfp4_c8": {"drafter_format": "qat_w4a16_nvfp4", "loaded_gib": 23.1, "spec_chat_mean_med_peak_tps": "36.43 / 38.31 / 48.34", "ms_per_round": 102.26, "c8_agg_sum_tps": "94.03 / 117.35", "prefill_2k_8k_tps": "829.6 / 830.8"}
+            "3.0bpw_plain_c8": {
+              "loaded_gib": 12.4,
+              "c1_tps": 19.43,
+              "c8_agg_sum_tps": "131.08 / 143.10",
+              "prefill_2k_8k_tps": "1234.1 / 1179.6",
+              "live_kl_n256_median": 0.00347,
+              "top1_pct": 87.11
+            },
+            "3.0bpw_df2_qat_nvfp4_c8": {
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 14.3,
+              "spec_chat_mean_med_peak_tps": "54.43 / 50.31 / 92.04",
+              "ms_per_round": 66.77,
+              "c8_agg_sum_tps": "138.13 / 166.26",
+              "prefill_2k_8k_tps": "1205.3 / 1164.8"
+            },
+            "4.0bpw_plain_c32": {
+              "loaded_gib": 15.3,
+              "c1_tps": 16.01,
+              "c8_agg_sum_tps": "108.80 / 118.17",
+              "c16_agg_sum_tps": "208.31 / 223.12",
+              "c32_agg_sum_tps": "344.44 / 382.99",
+              "prefill_2k_8k_32k_tps": "1085.6 / 1039.2 / 1007.6",
+              "live_kl_n256_median": 0.00169,
+              "top1_pct": 89.45
+            },
+            "4.0bpw_df2_qat_nvfp4_c8": {
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 17.2,
+              "spec_chat_mean_med_peak_tps": "45.50 / 47.36 / 59.07",
+              "ms_per_round": 77.85,
+              "c8_agg_sum_tps": "123.25 / 150.30",
+              "prefill_2k_8k_32k_tps": "1032.4 / 1002.8 / 988.7"
+            },
+            "4.0bpw_df2_qat_nvfp4_c8_9bridge": {
+              "core_id": "gb10-tp1-202612190253",
+              "drafter_format": "qat_w4a16_nvfp4",
+              "spec_chat_mean_med_peak_tps": "50.50 / 57.08 / 64.71",
+              "tau_mean_med": "3.95 / 4.45",
+              "ms_per_round": 78.02,
+              "c8_agg_sum_tps": "122.41 / 147.60",
+              "prefill_8k_tps": 1006.8
+            },
+            "5.0bpw_plain_c8": {
+              "loaded_gib": 18.3,
+              "c1_tps": 13.19,
+              "c8_agg_sum_tps": "91.12 / 98.65",
+              "prefill_2k_8k_tps": "945.4 / 940.4",
+              "live_kl_n256_median": 0.00076,
+              "top1_pct": 90.23
+            },
+            "5.0bpw_df2_qat_nvfp4_c8": {
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 20.1,
+              "spec_chat_mean_med_peak_tps": "44.56 / 46.47 / 66.24",
+              "ms_per_round": 90.37,
+              "c8_agg_sum_tps": "108.13 / 138.21",
+              "prefill_2k_8k_tps": "937.3 / 935.7"
+            },
+            "6.0bpw_plain_c8": {
+              "loaded_gib": 21.2,
+              "c1_tps": 11.33,
+              "c8_agg_sum_tps": "78.85 / 85.08",
+              "prefill_2k_8k_tps": "838.7 / 828.0",
+              "live_kl_n256_median": 0.00068,
+              "top1_pct": 89.45
+            },
+            "6.0bpw_df2_qat_nvfp4_c8": {
+              "drafter_format": "qat_w4a16_nvfp4",
+              "loaded_gib": 23.1,
+              "spec_chat_mean_med_peak_tps": "36.43 / 38.31 / 48.34",
+              "ms_per_round": 102.26,
+              "c8_agg_sum_tps": "94.03 / 117.35",
+              "prefill_2k_8k_tps": "829.6 / 830.8"
+            }
           },
           "full_52layer_fused_0aeccef7": {
             "plain_4.0bpw_c32": {

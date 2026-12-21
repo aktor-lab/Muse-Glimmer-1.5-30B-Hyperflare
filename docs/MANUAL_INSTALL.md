@@ -26,7 +26,7 @@ Verify every checkout against [`ENGINE_PIN.json`](../ENGINE_PIN.json):
 # 1. Clone pinned hyperflare-recipes branch with native dense EXL3 trellis_linear + unified muse_glimmer recipe
 git clone --branch feat/muse-glimmer-1p5-exl3-unified https://github.com/aktor-lab/hyperflare-recipes.git
 cd hyperflare-recipes
-git rev-parse HEAD   # must print 5e290d3c436ac4b2a4351c5e885d8c1c9619502e
+git rev-parse HEAD   # must print d94002e89d91f462036263b9a28814aaff0c10c8
 uv sync              # installs ignition[prepare], flashinfer/b12x, and torch cu132
 
 # 2. Clone and build the native Rust Helios CLI (flare)
@@ -158,6 +158,7 @@ hf download meta-models/Muse-Glimmer-1.5-30B-assistant \
 
 # Export with live DFlash-2 (omit --no-mtp, pass --mtp-draft-tokens 15 --no-mtp-adaptive-verification --speculative-graph-budget 16)
 # Add --online-mxfp8 only when using the BF16 assistant (Option B); do NOT pass it for QAT NVFP4 (Option A).
+# Add opt-in --two-stage-lm-head on >= 24 GB single-GPU (TP=1) deployments (+2,726 MiB serving VRAM, 3.02x faster draft head, 0.00000 KL drift; TP > 1 not supported).
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-4.0bpw \
   --gpus 0 \
   --mtp-draft-tokens 15 \
@@ -167,7 +168,7 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ../weigh
   --max-concurrency 8 \
   --context 262144
 
-# 16 GB Blackwell self-export (3.0 bpw + QAT W4A16_NVFP4 DFlash-2: 15.553 GiB export peak, 15.029 GiB serve @ 32K)
+# 16 GB Blackwell self-export (3.0 bpw + QAT W4A16_NVFP4 DFlash-2, --two-stage-lm-head OFF: 15.793 GiB export peak, 15.029 GiB serve @ 32K / 14.928 GiB @ 16K)
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True uv run ignition export ../weights/Muse-Glimmer-1.5-30B-EXL3-3.0bpw \
   --gpus 0 \
   --kv-cache-dtype fp8 \

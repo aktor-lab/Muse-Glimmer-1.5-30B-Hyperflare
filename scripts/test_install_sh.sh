@@ -106,6 +106,8 @@ assert_contains "PRO 6000 max-concurrency 16" "$OUT" "--max-concurrency 16"
 assert_contains "PRO 6000 speculative-graph-budget 16" "$OUT" "--speculative-graph-budget 16"
 assert_contains "PRO 6000 no-mtp-adaptive-verification" "$OUT" "--no-mtp-adaptive-verification"
 assert_not_contains "PRO 6000 nvfp4 omits --online-mxfp8" "$OUT" "--online-mxfp8"
+assert_not_contains "PRO 6000 omits --memory-limit" "$OUT" "--memory-limit"
+assert_not_contains "PRO 6000 omits --kv-cache-limit" "$OUT" "--kv-cache-limit"
 assert_cmd_lines_clean "PRO 6000" "$OUT"
 
 printf '\n== 3. Profile: RTX 5090 (32607 MiB, sm_120, x86_64) ==\n'
@@ -117,6 +119,8 @@ assert_contains "RTX 5090 max-concurrency 8" "$OUT" "--max-concurrency 8"
 assert_contains "RTX 5090 mxfp8 tip" "$OUT" "--drafter mxfp8"
 assert_contains "RTX 5090 1M context tip" "$OUT" "--context 1048576"
 assert_not_contains "RTX 5090 nvfp4 omits --online-mxfp8" "$OUT" "--online-mxfp8"
+assert_not_contains "RTX 5090 omits --memory-limit" "$OUT" "--memory-limit"
+assert_not_contains "RTX 5090 omits --kv-cache-limit" "$OUT" "--kv-cache-limit"
 assert_cmd_lines_clean "RTX 5090" "$OUT"
 
 printf '\n== 4. Profile: RTX PRO 4500 (32607 MiB, sm_120, x86_64) ==\n'
@@ -135,6 +139,8 @@ assert_contains "24 GB drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-N
 assert_contains "24 GB context 262144" "$OUT" "--context 262144"
 assert_contains "24 GB max-concurrency 4" "$OUT" "--max-concurrency 4"
 assert_contains "24 GB speculative-graph-budget 10" "$OUT" "--speculative-graph-budget 10"
+assert_not_contains "24 GB omits --memory-limit" "$OUT" "--memory-limit"
+assert_not_contains "24 GB omits --kv-cache-limit" "$OUT" "--kv-cache-limit"
 assert_cmd_lines_clean "24 GB" "$OUT"
 
 printf '\n== 6. Profile: 16 GB Blackwell (16311 MiB, sm_120, x86_64) ==\n'
@@ -151,6 +157,7 @@ assert_contains "16 GB kv-cache-limit 32768" "$OUT" "--kv-cache-limit 32768"
 assert_not_contains "16 GB default omits --no-mtp" "$OUT" "--no-mtp "
 assert_not_contains "16 GB default omits --two-stage-lm-head" "$OUT" "--two-stage-lm-head"
 assert_not_contains "16 GB nvfp4 omits --online-mxfp8" "$OUT" "--online-mxfp8"
+assert_not_contains "16 GB omits --memory-limit" "$OUT" "--memory-limit"
 assert_cmd_lines_clean "16 GB" "$OUT"
 
 printf '\n== 6b. Profile: 16 GB Blackwell explicit --drafter off fallback ==\n'
@@ -165,13 +172,27 @@ assert_cmd_lines_clean "16 GB opt-out" "$OUT"
 
 printf '\n== 7. Profile: DGX Spark GB10 (124610 MiB, sm_121, aarch64) ==\n'
 OUT="$(run_dry "NVIDIA GB10,124610,12.1" "aarch64")"
+GB10_RUN_LINE="$(printf '%s\n' "$OUT" | grep -E 'Serve core' || true)"
 assert_contains "GB10 rung 4.0" "$OUT" "Muse-Glimmer-1.5-30B-EXL3-4.0bpw"
 assert_contains "GB10 drafter nvfp4" "$OUT" "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
 assert_contains "GB10 context 262144" "$OUT" "--context 262144"
-assert_contains "GB10 max-concurrency 8" "$OUT" "--max-concurrency 8"
-assert_contains "GB10 memory-limit 96G tip" "$OUT" "--memory-limit 96G"
-assert_contains "GB10 kv-cache-limit memory tip" "$OUT" "--kv-cache-limit memory"
+assert_contains "GB10 max-concurrency 16" "$OUT" "--max-concurrency 16"
+assert_contains "GB10 speculative-graph-budget 16" "$OUT" "--speculative-graph-budget 16"
+assert_contains "GB10 summary displays kv-cache-limit=memory" "$OUT" "kv-cache-limit=memory"
+assert_contains "GB10 summary displays memory-limit=96G" "$OUT" "memory-limit=96G"
+assert_contains "GB10 serve passes --kv-cache-limit memory" "$GB10_RUN_LINE" "--kv-cache-limit memory"
+assert_contains "GB10 serve passes --memory-limit 96G" "$GB10_RUN_LINE" "--memory-limit 96G"
 assert_cmd_lines_clean "GB10" "$OUT"
+
+printf '\n== 7b. Profile: DGX Spark GB10 user overrides (--max-concurrency 8 --memory-limit 64G) ==\n'
+OUT="$(run_dry "NVIDIA GB10,124610,12.1" "aarch64" --max-concurrency 8 --memory-limit 64G)"
+GB10_OVR_RUN_LINE="$(printf '%s\n' "$OUT" | grep -E 'Serve core' || true)"
+assert_contains "GB10 override max-concurrency 8" "$OUT" "--max-concurrency 8"
+assert_contains "GB10 override summary displays memory-limit=64G" "$OUT" "memory-limit=64G"
+assert_contains "GB10 override serve passes --kv-cache-limit memory" "$GB10_OVR_RUN_LINE" "--kv-cache-limit memory"
+assert_contains "GB10 override serve passes --memory-limit 64G" "$GB10_OVR_RUN_LINE" "--memory-limit 64G"
+assert_not_contains "GB10 override serve drops 96G" "$GB10_OVR_RUN_LINE" "--memory-limit 96G"
+assert_cmd_lines_clean "GB10 override" "$OUT"
 
 printf '\n== 8. Pre-Blackwell rejection (RTX 4090, sm_89) ==\n'
 if OUT="$(run_dry "NVIDIA GeForce RTX 4090,24564,8.9" "x86_64")"; then

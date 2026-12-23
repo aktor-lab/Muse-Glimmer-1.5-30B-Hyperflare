@@ -32,7 +32,10 @@ git clone https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.git && cd
 - **32 GB Blackwell (`RTX 5090` / `RTX PRO 4500`, `sm_120`):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context (`262144`), `max-concurrency 8` (auto-fills `~12.7 GiB` = `~1.89M` FP8 KV pool; prints tip for optional `--drafter mxfp8` on RTX 5090).
 - **24 GB Blackwell (`sm_120`):** `3.5 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context, `max-concurrency 4` (`--speculative-graph-budget 10`).
 - **16 GB Blackwell (`RTX 5060 Ti / 5070 Ti / 5080`, `sm_120`):** `3.0 bpw` + DFlash-2 QAT `W4A16_NVFP4` (`--two-stage-lm-head` OFF by default), `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, `--prefill-chunk-size 512`, `128K` context, `max-concurrency 4`, `--speculative-token-capacity 64`, `--speculative-graph-budget 6`, `--kv-cache-limit 32768` (`15.793 GiB` export peak, `14.928 GiB` serve at `16K` / `15.029 GiB` at `32K`; opt-in `--two-stage-lm-head` adds `+160 MiB` for `15.775 GiB` warm export and `15.084 / 15.186 GiB` serve; pass `--drafter off` for plain `--no-mtp` at `13.793 GiB`).
-- **DGX Spark GB10 121 GiB (`sm_121` / Arm64):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context, `max-concurrency 8` (`~2.10M` FP8 KV pool default; use `--kv-cache-limit memory --memory-limit 96G` for `~12M` shared KV pool).
+- **DGX Spark GB10 121 GiB (`sm_121` / Arm64):** `4.0 bpw` + DFlash-2 QAT `W4A16_NVFP4`, `256K` context (`262144`), `max-concurrency 16`, `--kv-cache-limit memory --memory-limit 96G` (`~12M-14M` shared FP8 KV pool across 16 concurrent agents; pass `--memory-limit <SIZE>` such as `64G` to reserve less unified memory).
+
+**Zero-waste hybrid KV cache by default (every tier):**
+`Muse-Glimmer-1.5-30B` has 52 layers: 39 sliding-window attention (SWA-2048) layers and 13 global NoPE layers. Naive uniform 52-layer BF16 KV caches allocate `52.00 KiB/tok` across all 52 layers, wasting ~86% of KV memory at long context (`85.94%` at `48K`, `86.91%` at `128K`). Hyperflare's hybrid FP8 KV layout bounds the 39 sliding-window layers to fixed `2,048`-token circular rings (`39.00 MiB/slot`) and pages only the 13 global layers in FP8 (`6.50 KiB/tok`), eliminating that ~86% waste by default on every GPU tier (`7.6x` smaller at `128K`, `8.0x` asymptotic).
 
 **Common overrides:**
 
@@ -41,7 +44,7 @@ git clone https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare.git && cd
 ./install.sh --rung 5.0                                  # choose 3.0 | 3.5 | 4.0 | 5.0 | 6.0 bpw
 ./install.sh --two-stage-lm-head                         # opt-in zero-copy EXL3 draft LM head (>= 16 GB TP1; +158..+160 MiB VRAM, 0.00000 KL drift)
 ./install.sh --context 1048576                           # enable full 1M context on 32 GB+ cards
-./install.sh --kv-cache-limit memory --memory-limit 96G  # DGX Spark ~12M shared FP8 KV pool
+./install.sh --memory-limit 64G                          # lower DGX Spark unified-memory cap (default: 96G)
 ```
 
 **Opt-in `--two-stage-lm-head` (16 GB+ single-GPU `TP=1` with DFlash-2, zero-copy EXL3):**
@@ -121,6 +124,7 @@ Realistic multi-domain `c=1` throughput (`4.0 bpw` + DFlash-2, FP8 KV; not synth
   - **`5.0 bpw` (32 GB workstation, `kv=32768`):** **`22.424 GiB`** export peak, **`21.326 GiB`** serve (`0 MiB` drift), `143.63 tok/s` 5-domain mean (`32.68-33.92 ms/r` steady), `c=4` `275.70` / `c=8` **`321.82 tok/s`**, `2K/8K` prefill `1,512.7 / 1,658.4 tok/s`, `256`-pos KL `median=0.00067 / p95=0.01758 / mean=0.02754` (`89.84%` top-1, `dPPL=-2.845%`), `exl3_kv_pair_k5_stage1` active.
   - **`6.0 bpw` (32 GB near-lossless, `kv=32768`):** **`24.340 GiB`** export peak, **`23.818 GiB`** serve (`0 MiB` drift), `124.68 tok/s` 5-domain mean (`36.85-38.50 ms/r` steady), `c=4` **`286.78 tok/s`**, `2K/8K` prefill `1,581.4 / 1,635.5 tok/s`, `256`-pos KL `median=0.00066 / p95=0.01327 / mean=0.04164` (`89.45%` top-1, `dPPL=-1.164%`), `exl3_kv_pair_k6_stage1` active.
 - **DGX Spark GB10 121 GiB (`sm_121a`, QAT `W4A16_NVFP4`):** **`57.1 tok/s` median / `50.5 tok/s` mean** (9-bridge `c=8`, `78.02 ms/r`; 10-bridge `47.4` med / `45.5` mean, `77.85 ms/r`) · `344 agg / 383 sum tok/s` plain `c=32` · `1,103 tok/s` `2K` prefill.
+  - **Multi-agent long-context KV receipt (DGX Spark GB10, `4.0 bpw`, Hybrid FP8 KV):** `c=16 @ 64K` (`1.05M` active tokens) sustains **`142.20 agg tok/s`** with **`0` preemptions** (DFlash-2 BF16 assistant; Plain Hybrid FP8: `120.99 agg tok/s`, `0` preemptions); `16x 128K` (`2.10M` active tokens) uses **`13.75 GiB`** measured KV delta (**`34.23 GiB`** total unified memory, **`87.46 GiB`** free, vs uniform 52-layer BF16 hitting OOM past `c=8 @ 128K`); `--kv-cache-limit memory` probes `13.27M-14.72M` resident FP8 KV tokens (`13.98M` live with QAT `NVFP4`); concurrent long-context NIAH (`32K-64K`, `c=8..16`) passes **`48/48`** exact recall with **`0/48`** cross-stream leaks.
 
 See the full 4-GPU 3-axis benchmark matrix below and **[`BENCHMARKS.md`](BENCHMARKS.md)** for complete fidelity receipts and VRAM budgets.
 

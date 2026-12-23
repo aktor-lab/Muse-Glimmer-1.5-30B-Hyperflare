@@ -74,7 +74,7 @@ Examples:
   ./install.sh
   ./install.sh --dry-run
   ./install.sh --rung 5.0 --drafter mxfp8 --context 1048576
-  ./install.sh --kv-cache-limit memory --memory-limit 96G   # DGX Spark ~12M KV pool
+  ./install.sh --memory-limit 64G                           # cap DGX Spark unified memory (default: 96G)
 EOF
 }
 
@@ -324,6 +324,7 @@ AUTO_GRAPH_BUDGET=""
 AUTO_PREFILL_CHUNK_SIZE=""
 AUTO_SPECULATIVE_TOKEN_CAPACITY=""
 AUTO_KV_CACHE_LIMIT=""
+AUTO_MEMORY_LIMIT=""
 KV_NOTE=""
 TIPS=()
 
@@ -332,10 +333,12 @@ if [[ "$GPU_CC" == "12.1" || "$GPU_NAME_UPPER" == *"GB10"* || ( "$ARCH" == "aarc
   AUTO_RUNG="4.0"
   AUTO_DRAFTER="nvfp4"
   AUTO_GRAPH_BUDGET="16"
-  AUTO_MAX_CONCURRENCY="8"
+  AUTO_MAX_CONCURRENCY="16"
   AUTO_CONTEXT="262144"
-  KV_NOTE="~2.10M FP8 KV pool default (auto-sized)"
-  TIPS+=("Tip (DGX Spark): for a ~12M shared FP8 KV pool, add --kv-cache-limit memory --memory-limit 96G")
+  AUTO_KV_CACHE_LIMIT="memory"
+  AUTO_MEMORY_LIMIT="96G"
+  KV_NOTE="~12M-14M shared FP8 KV pool across 16 concurrent agents; 39 bounded SWA-2048 circular rings + 13 FP8 global layers"
+  TIPS+=("Tip (DGX Spark): defaults to --kv-cache-limit memory --memory-limit 96G (~12M-14M shared FP8 KV pool across 16 concurrent agents); pass --memory-limit <SIZE> (e.g. --memory-limit 64G) to reserve less unified memory.")
 elif (( 10#$GPU_MEM_MIB >= 80000 )); then
   PROFILE_NAME="RTX PRO 6000 / >= 80 GiB Blackwell (sm_120)"
   AUTO_RUNG="4.0"
@@ -393,7 +396,7 @@ if [[ "$USER_KV_CACHE_LIMIT_SET" -eq 1 ]]; then
 else
   KV_CACHE_LIMIT="$AUTO_KV_CACHE_LIMIT"
 fi
-MEMORY_LIMIT="$USER_MEMORY_LIMIT"
+MEMORY_LIMIT="${USER_MEMORY_LIMIT:-$AUTO_MEMORY_LIMIT}"
 PREFIX_CACHE_MEMORY="$USER_PREFIX_CACHE_MEMORY"
 PREFIX_CACHE_DISK="$USER_PREFIX_CACHE_DISK"
 
@@ -575,7 +578,7 @@ build_run_cmd() {
 GPU_MEM_GIB="$(awk -v m="$GPU_MEM_MIB" 'BEGIN {printf "%.1f", m / 1024.0}')"
 KV_LIMIT_DISPLAY="${KV_CACHE_LIMIT:-auto}"
 if [[ -n "$MEMORY_LIMIT" ]]; then
-  KV_LIMIT_DISPLAY="${KV_LIMIT_DISPLAY} (memory-limit=${MEMORY_LIMIT})"
+  KV_LIMIT_DISPLAY="${KV_LIMIT_DISPLAY}, memory-limit=${MEMORY_LIMIT}"
 fi
 PREFIX_DISPLAY="default"
 if [[ -n "$PREFIX_CACHE_MEMORY" || -n "$PREFIX_CACHE_DISK" ]]; then

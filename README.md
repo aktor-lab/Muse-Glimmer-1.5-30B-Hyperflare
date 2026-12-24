@@ -211,6 +211,14 @@ All 5 EXL3 target rungs (`6.0 / 5.0 / 4.0 / 3.5 / 3.0 bpw`, `-cb mul1 -hb 6 -eb 
 > [!NOTE]
 > **ExLlamaV3 serving note (`exllamav3/architecture/dflash2.py:_resolve_target`):** `DFlash2Model._resolve_target` only sets `embed_modules=2` inside the looped-target branch (`if visits:`). Because `MuseGlimmerTextModel` is non-looped (`visits is None`) yet places `embed_norm` (`RMSNorm`) at `modules[1]`, attaching `DFlash2Model` in ExLlamaV3 skips `embed_norm` unless `_resolve_target` adds a non-looped check setting `embed_modules=2`.
 
+### Community Pre-Blackwell Note (ExLlamaV3, Non-Hyperflare)
+
+Hyperflare itself requires NVIDIA Blackwell (`sm_120` / `sm_121`), but the same EXL3 weights and calibrated EXL3 drafters also run on pre-Blackwell GPUs via ExLlamaV3. In a community field report on an **Ampere RTX 3090 24 GB** (`320 W` cap) running **`exllamav3 1.7.4`** ([issue #1](https://github.com/aktor-lab/Muse-Glimmer-1.5-30B-Hyperflare/issues/1) by [@cmoalem](https://github.com/cmoalem), Chafik Moalem; community-reported and separate from Aktor Lab's Hyperflare benchmarks):
+
+- **VRAM savings at `262,144` context (`int4` KV, text + vision):** pairing `Muse-Glimmer-1.5-30B-EXL3-4.0bpw` with `assistant-EXL3-4.0bpw-mixed` allocated **`16.79 GiB`** vs **`20.40 GiB`** with the BF16 assistant (**`3.6 GiB` saved**; `15.26 GiB` with no drafter).
+- **Reported single-run decode (`500` tok, `temp=0.6`, default `15` drafts + `dynamic_draft_tokens`, `+/-10%` prompt noise):** `55-64 tok/s` prose (`"how a refrigerator works"`, vs `52.8` BF16 / `48.6` plain), `67.1` vs `56.9` (`"three famous bridges"`), `86.9` vs `81.6` (`"What is 2+2"`), and `108-137` vs `139.9` (`"Count from 1 to 100"`).
+- **Features & upstream tracking:** vision round-trip and recipient-route tool calling worked; ExLlamaV3-specific serving notes (EOS list and recipient-format template) are tracked upstream in [`turboderp-org/exllamav3#805`](https://github.com/turboderp-org/exllamav3/issues/805).
+
 ---
 
 ## Verify Locally (`aktor-verify`)
